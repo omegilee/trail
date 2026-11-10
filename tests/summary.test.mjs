@@ -73,7 +73,7 @@ test('정상 출력 → 제목·섹션·slug 폴더명, manual 항목 보존, �
   assert.equal(s.summary, 'done');
   assert.ok(s.folder.endsWith('2026-11-10_1430_a1b2c3d4_fix-login-redirect'));
   const doc = parseDoc(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8'));
-  assert.equal(doc.data.summary, 'done');
+  assert.equal(doc.data.요약, '완료');
   assert.ok(doc.body.includes('# 로그인 리다이렉트 수정\n'));
   assert.ok(doc.body.includes('## 요약\n\n리다이렉트 경로를 하나로 합쳤다.\n'));
   assert.ok(doc.body.includes('- [high] S-new · a.ts — 트레이스 누락 → 수정 (source: llm) [unregistered]'));

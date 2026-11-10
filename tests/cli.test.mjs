@@ -34,7 +34,7 @@ test('status done → done 폴더, (수동) 사유 기록', async () => {
   const s = loadState('a1b2c3d4-0000');
   assert.deepEqual([s.status, s.statusSource, s.statusReason], ['done', 'manual', 'PR 없이 끝냄']);
   assert.ok(s.folder.startsWith('done/'));
-  assert.equal(parseDoc(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8')).data.status_source, 'manual');
+  assert.equal(parseDoc(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8')).data.판정, '수동');
 });
 
 test('status auto → 증거로 재판정', async () => {

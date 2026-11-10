@@ -19,7 +19,7 @@ claude --plugin-dir /path/to/trail
 ├── INDEX.md                 # 진행중·계획 세션, 브랜치별로 묶음
 ├── planned/ in-progress/ done/ closed/
 │   └── 2026-11-10_1430_a1b2c3d4_fix-login/
-│       ├── summary.md       # 상태·근거(frontmatter) + 요약 + 섹션 항목
+│       ├── summary.md       # 상태·단계·브랜치·PR·증거(한글 속성) + 요약 + 섹션 항목
 │       └── transcript.md    # 대화 원문
 ```
 
