@@ -1,0 +1,10 @@
+{"type":"user","isSidechain":false,"timestamp":"2026-11-10T05:30:00.000Z","message":{"role":"user","content":"로그인 버그 고쳐줘"}}
+{"type":"assistant","isSidechain":false,"timestamp":"2026-11-10T05:30:05.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"숨김"},{"type":"text","text":"테스트부터 실행하겠습니다."},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"npm test\necho done","description":"x"}}]}}
+{"type":"user","isSidechain":false,"timestamp":"2026-11-10T05:30:09.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"RESULT-BODY"}]}}
+{"type":"assistant","isSidechain":false,"timestamp":"2026-11-10T05:30:10.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Edit","input":{"file_path":"/p/src/a.ts","old_string":"a","new_string":"b"}},{"type":"tool_use","id":"t3","name":"Grep","input":{"pattern":"x"}}]}}
+{"type":"attachment","timestamp":"2026-11-10T05:30:11.000Z"}
+{"type":"user","isSidechain":true,"timestamp":"2026-11-10T05:30:12.000Z","message":{"role":"user","content":"SIDECHAIN"}}
+{"type":"user","isMeta":true,"timestamp":"2026-11-10T05:30:12.000Z","message":{"role":"user","content":"META"}}
+{"type":"user","timestamp":"2026-11-10T05:30:13.000Z","message":{"role":"user","content":[{"type":"text","text":"좋아<system-reminder>REMINDER</system-reminder>"}]}}
+{broken json
+{"type":"user","timestamp":"2026-11-10T05:31:00.000Z","message":{"role":"user","content":"PARTIAL"}}
