@@ -52,6 +52,15 @@ test('startup → closed 폴더에 summary·transcript 생성', () => {
   assert.ok(fs.existsSync(path.join(projectDir(e, repo), 'INDEX.md')));
 });
 
+test('startup → CLAUDE_ENV_FILE에 데이터 폴더와 세션 ID를 내보냄', () => {
+  const e = env(); const repo = repoWithConfig();
+  const envFile = path.join(e.home, 'env.sh');
+  run('session-start', { ...base(repo), source: 'startup' }, e, { CLAUDE_ENV_FILE: envFile });
+  const text = fs.readFileSync(envFile, 'utf8');
+  assert.ok(text.includes(`export TRAIL_DATA_DIR='${e.vars.CLAUDE_PLUGIN_DATA}'`));
+  assert.ok(text.includes("export TRAIL_SESSION_ID='a1b2c3d4-0000'"));
+});
+
 test('기존 기능 브랜치에서 시작하면 work.branch만 채우고 closed 유지', () => {
   const e = env(); const repo = repoWithConfig();
   spawnSync('git', ['switch', '-qc', 'feat/5-x'], { cwd: repo });

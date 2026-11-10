@@ -4,11 +4,13 @@ Claude Code 세션의 대화 원문·요약·상태를 Markdown으로 기록하�
 
 ## 설치
 
+로컬 폴더에서 바로 불러오기:
+
 ```bash
-claude plugin install /path/to/trail
+claude --plugin-dir /path/to/trail
 ```
 
-개발 중에는 `claude --plugin-dir /path/to/trail`로 불러올 수 있습니다. Node.js 18 이상과, PR 상태 확인을 위한 `gh`(인증된 상태)가 필요합니다.
+마켓플레이스에 올린 뒤에는 `/plugin install trail --marketplace <owner>/<repo>`로 설치합니다. Node.js 18 이상과, PR 상태 확인을 위한 `gh`(인증된 상태)가 필요합니다.
 
 ## 기록 위치
 

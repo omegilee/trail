@@ -64,6 +64,34 @@ test('현재 세션은 가장 최근 활동한 active 세션', async () => {
   assert.equal(loadState('bbbbbbbb-1').status, 'planned');
 });
 
+test('TRAIL_SESSION_ID가 있으면 그 세션이 현재 세션', async () => {
+  startSession('aaaaaaaa-1');
+  const b = startSession('bbbbbbbb-1');
+  saveState({ ...b, lastActivity: '2000-01-01T00:00:00' });
+  process.env.TRAIL_SESSION_ID = 'bbbbbbbb-1';
+  try {
+    await main(['status', 'planned'], repo);
+  } finally {
+    delete process.env.TRAIL_SESSION_ID;
+  }
+  assert.equal(loadState('bbbbbbbb-1').status, 'planned');
+  assert.equal(loadState('aaaaaaaa-1').status, 'closed');
+});
+
+test('CLAUDE_PLUGIN_DATA가 없으면 TRAIL_DATA_DIR을 데이터 폴더로 씀', async () => {
+  const dir = process.env.CLAUDE_PLUGIN_DATA;
+  startSession();
+  delete process.env.CLAUDE_PLUGIN_DATA;
+  process.env.TRAIL_DATA_DIR = dir;
+  try {
+    assert.equal((await main(['status', 'done'], repo)).code, 0);
+  } finally {
+    process.env.CLAUDE_PLUGIN_DATA = dir;
+    delete process.env.TRAIL_DATA_DIR;
+  }
+  assert.equal(loadState('a1b2c3d4-0000').status, 'done');
+});
+
 test('note decision → 결정 사항 섹션에 source: manual', async () => {
   const s = startSession();
   const r = await main(['note', 'decision', 'A안으로', '간다'], repo);

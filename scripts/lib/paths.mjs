@@ -13,7 +13,10 @@ export function nowLocal(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-/** 플러그인 데이터 폴더. 업데이트 후에도 유지되는 ${CLAUDE_PLUGIN_DATA}를 쓴다. */
+/**
+ * 플러그인 데이터 폴더. 훅에는 ${CLAUDE_PLUGIN_DATA}가 주어지고, Bash 명령(CLI)에는 없으므로
+ * SessionStart가 CLAUDE_ENV_FILE로 내보낸 TRAIL_DATA_DIR을 쓴다.
+ */
 export function dataDir() {
-  return process.env.CLAUDE_PLUGIN_DATA || path.join(os.homedir(), '.claude/plugins/data/trail');
+  return process.env.CLAUDE_PLUGIN_DATA || process.env.TRAIL_DATA_DIR || path.join(os.homedir(), '.claude/plugins/data/trail');
 }

@@ -2,7 +2,8 @@ import { runHook } from './lib/hookio.mjs';
 import { openSession, persist, markInterrupted, refreshIndex, currentBranch, isDefaultBranch } from './lib/session.mjs';
 import { withLock, loadState } from './lib/state.mjs';
 import { setBranch } from './lib/classify.mjs';
-import { nowLocal } from './lib/paths.mjs';
+import fs from 'node:fs';
+import { nowLocal, dataDir } from './lib/paths.mjs';
 
 runHook('session-start', async input => {
   const opened = openSession(input);
@@ -21,4 +22,13 @@ runHook('session-start', async input => {
   });
   markInterrupted(projectDir, input.session_id);
   refreshIndex(projectDir);
+  exportSessionEnv(input.session_id);
 });
+
+/** 이 세션의 Bash 명령(trail CLI)이 데이터 폴더와 현재 세션을 알 수 있게 내보낸다. */
+function exportSessionEnv(sessionId) {
+  const file = process.env.CLAUDE_ENV_FILE;
+  if (!file) return;
+  const q = v => `'${String(v).replace(/'/g, `'\\''`)}'`;
+  fs.appendFileSync(file, `export TRAIL_DATA_DIR=${q(dataDir())}\nexport TRAIL_SESSION_ID=${q(sessionId)}\n`);
+}

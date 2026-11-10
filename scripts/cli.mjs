@@ -39,10 +39,15 @@ function context(cwd) {
   return { projectRoot, config, projectDir };
 }
 
-/** --session이 있으면 ID 앞부분·폴더 이름으로, 없으면 가장 최근에 활동한 active 세션. */
+/**
+ * --session이 있으면 ID 앞부분·폴더 이름으로, 없으면 SessionStart가 내보낸 TRAIL_SESSION_ID,
+ * 그것도 없으면 가장 최근에 활동한 active 세션.
+ */
 function findSession(projectDir, ref) {
   const states = listStates().filter(s => s.projectDir === projectDir);
   if (ref) return states.find(s => s.sessionId.startsWith(ref) || (s.folder && path.basename(s.folder) === ref)) || null;
+  const current = process.env.TRAIL_SESSION_ID && states.find(s => s.sessionId === process.env.TRAIL_SESSION_ID);
+  if (current) return current;
   return states.filter(s => s.session === 'active')
     .sort((a, b) => (b.lastActivity || '').localeCompare(a.lastActivity || ''))[0] || null;
 }
