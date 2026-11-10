@@ -98,7 +98,8 @@ function renderBody(parsed, oldBody, config, projectRoot) {
       return line;
     });
     lines.push(...manualLines(oldBody, def.label));
-    body += `## ${def.label}\n\n${lines.length ? lines.join('\n') + '\n\n' : ''}`;
+    // 항목이 없는 섹션은 "해당 없음"이므로 쓰지 않는다.
+    if (lines.length) body += `## ${def.label}\n\n${lines.join('\n')}\n\n`;
   }
   return body;
 }

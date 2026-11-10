@@ -9,9 +9,12 @@ export function folderName(startedAt, sessionId, slug) {
   return [date, hhmm, sessionId.slice(0, 8), slug].filter(Boolean).join('_');
 }
 
-export function summarySkeleton(types) {
-  const sections = ['요약', ...Object.values(types).map(t => t.label)];
-  return '\n# (요약 전)\n\n' + sections.map(h => `## ${h}\n\n`).join('');
+/**
+ * 요약 전 본문. 섹션은 항목이 생길 때만 만든다(/trail:note나 요약 단계에서 appendEntry가 생성).
+ * @param {Record<string,{label:string}>} [_types] 호환을 위해 받지만 쓰지 않음
+ */
+export function summarySkeleton(_types) {
+  return '\n# (요약 전)\n';
 }
 
 export function stateToFrontmatter(s) {

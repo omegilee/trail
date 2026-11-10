@@ -79,6 +79,8 @@ test('정상 출력 → 제목·섹션·slug 폴더명, manual 항목 보존, �
   assert.ok(doc.body.includes('- [high] S-new · a.ts — 트레이스 누락 → 수정 (source: llm) [unregistered]'));
   assert.ok(doc.body.includes('- A안 · 단순 (source: llm)\n- 직접 남긴 결정 (source: manual)'));
   assert.ok(!doc.body.includes('무시'));
+  assert.ok(!doc.body.includes('## 개선 내용'), '항목 없는 섹션은 쓰지 않음');
+  assert.ok(!doc.body.includes('## 후속 작업'), '항목 없는 섹션은 쓰지 않음');
   assert.match(fs.readFileSync(process.env.FAKE_CLAUDE_LOG, 'utf8'), /-p --model claude-haiku-5-5 --no-session-persistence --tools {2}TRAIL_INTERNAL=1/);
 });
 

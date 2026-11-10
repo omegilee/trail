@@ -15,12 +15,13 @@ test('folderName', () => {
   assert.equal(folderName('2026-11-10T14:30:00', 'a1b2c3d4-9999'), '2026-11-10_1430_a1b2c3d4');
 });
 
-test('ensureSessionFolder가 상태 폴더에 summary·transcript 생성', () => {
+test('ensureSessionFolder가 상태 폴더에 summary·transcript 생성, 빈 섹션 없음', () => {
   const dir = tmpDir();
   const s = ensureSessionFolder(mk(dir), loadConfig(tmpDir()));
   assert.equal(s.folder, 'closed/2026-11-10_1430_a1b2c3d4');
   const summary = fs.readFileSync(path.join(dir, s.folder, 'summary.md'), 'utf8');
-  for (const h of ['## 요약', '## 룰 위반', '## 개선 내용', '## 결정 사항', '## 후속 작업']) assert.ok(summary.includes(h), h);
+  assert.ok(summary.includes('# (요약 전)'));
+  for (const h of ['## 요약', '## 룰 위반', '## 개선 내용', '## 결정 사항', '## 후속 작업']) assert.ok(!summary.includes(h), h);
   assert.ok(fs.existsSync(path.join(dir, s.folder, 'transcript.md')));
   assert.equal(parseDoc(summary).data.status, 'closed');
 });
