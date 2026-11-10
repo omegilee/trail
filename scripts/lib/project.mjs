@@ -23,21 +23,37 @@ function owner(dir) {
   }
 }
 
+function claimable(dir) {
+  try {
+    return fs.readdirSync(dir).length === 0;
+  } catch {
+    return true; // 없음
+  }
+}
+
+/** 경로 구분자·앞쪽 점을 없애 저장소 밖으로 나가지 못하게 한다. 빈 이름은 'root'. */
+export function safeName(name) {
+  const n = String(name || '').replace(/[/\\]/g, '-').replace(/\.\.+/g, '.').replace(/^\.+/, '').trim();
+  return n || 'root';
+}
+
 /**
- * 저장소 안 프로젝트 폴더를 정한다. 같은 이름을 다른 경로가 쓰고 있으면
- * `<name>-<sha1(projectRoot) 앞 4자리>`를 쓴다.
+ * 저장소 안 프로젝트 폴더를 정한다. 이름이 다른 경로의 것이거나, Trail 것이 아닌 내용이 있는 폴더면
+ * `<name>-<sha1(projectRoot) 앞 4자리>`(그것도 막히면 8자리)를 쓴다.
  */
 export function resolveProjectDir(storage, name, projectRoot) {
-  const candidates = [name, `${name}-${crypto.createHash('sha1').update(projectRoot).digest('hex').slice(0, 4)}`];
+  const base = safeName(name);
+  const hash = crypto.createHash('sha1').update(projectRoot).digest('hex');
+  const candidates = [base, `${base}-${hash.slice(0, 4)}`, `${base}-${hash.slice(0, 8)}`];
   for (const candidate of candidates) {
     const dir = path.join(storage, candidate);
     const current = owner(dir);
     if (current === projectRoot) return dir;
-    if (current === null) {
+    if (current === null && claimable(dir)) {
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, '.trail-project'), projectRoot + '\n');
       return dir;
     }
   }
-  return path.join(storage, candidates[1]);
+  return path.join(storage, candidates[2]);
 }

@@ -14,13 +14,15 @@ runHook('session-start', async input => {
     let s = loadState(input.session_id) || opened.state;
     s.session = 'active';
     s.endReason = null;
+    // 재개한 세션은 끝날 때 전체 대화로 요약을 다시 만든다.
+    if (input.source === 'resume' && s.summary === 'done') s.summary = 'stale';
     s.lastActivity = nowLocal();
     if (input.transcript_path) s.transcriptPath = input.transcript_path;
     const branch = currentBranch(input.cwd || s.projectRoot);
     if (branch && !isDefaultBranch(input.cwd || s.projectRoot, branch)) s = setBranch(s, branch);
     persist(s, config);
   });
-  markInterrupted(projectDir, input.session_id);
+  await markInterrupted(projectDir, input.session_id);
   refreshIndex(projectDir);
   exportSessionEnv(input.session_id);
 });

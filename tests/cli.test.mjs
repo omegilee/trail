@@ -149,3 +149,19 @@ test('bin/trail 실행 파일이 CLI를 호출', () => {
   assert.equal(r.status, 1);
   assert.match(r.stdout + r.stderr, /사용법/);
 });
+
+test('[리뷰] TRAIL_SESSION_ID가 다른 프로젝트 세션이면 그 세션을 쓰고 이 프로젝트의 다른 세션은 건드리지 않음', async () => {
+  startSession('aaaaaaaa-1');
+  const other = makeGitRepo();
+  writeFile(path.join(other, '.claude/trail.yaml'), `storage: ${tmpDir()}\n`);
+  const o = openSession({ session_id: 'cccccccc-1', cwd: other, transcript_path: '' });
+  persist(o.state, o.config);
+  process.env.TRAIL_SESSION_ID = 'cccccccc-1';
+  try {
+    assert.equal((await main(['status', 'done'], repo)).code, 0);
+  } finally {
+    delete process.env.TRAIL_SESSION_ID;
+  }
+  assert.equal(loadState('aaaaaaaa-1').status, 'closed');
+  assert.equal(loadState('cccccccc-1').status, 'done');
+});

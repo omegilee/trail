@@ -147,6 +147,37 @@ test('30분 넘게 끝나지 않은 다른 세션은 interrupted', () => {
   assert.equal(fm(path.join(projectDir(e, repo), 'closed', dir)).session, 'interrupted');
 });
 
+test('[리뷰] 새 세션 시작 시 refresh가 다른 진행중 세션의 머지를 반영', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo, 'old00000-1'), source: 'startup' }, e);
+  run('post-tool', { ...base(repo, 'old00000-1'), tool_name: 'Bash', tool_input: { command: 'gh pr create' }, tool_response: { stdout: 'https://github.com/o/r/pull/9' } }, e);
+  run('refresh', { ...base(repo, 'new00000-1'), source: 'startup' }, e, { FAKE_GH_STATE: JSON.stringify({ 9: 'MERGED' }) });
+  onlySession(e, repo, 'done');
+});
+
+test('[리뷰] resume 후 종료하면 요약을 다시 만듦', () => {
+  const e = env(); const repo = repoWithConfig('summary:\n  mode: auto\n');
+  const sf = path.join(e.vars.CLAUDE_PLUGIN_DATA, 'sessions/a1b2c3d4-0000.json');
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  run('session-end', { ...base(repo), reason: 'other' }, e, { TRAIL_SUMMARIZE_DRY: '1' });
+  fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(fs.readFileSync(sf, 'utf8')), summary: 'done' }));
+  run('session-start', { ...base(repo), source: 'resume' }, e);
+  run('session-end', { ...base(repo), reason: 'other' }, e, { TRAIL_SUMMARIZE_DRY: '1' });
+  assert.equal(JSON.parse(fs.readFileSync(sf, 'utf8')).summary, 'pending');
+});
+
+test('[리뷰] interrupted로 표시된 세션이 다시 활동하면 active로 복귀', () => {
+  const e = env(); const repo = repoWithConfig();
+  const sf = path.join(e.vars.CLAUDE_PLUGIN_DATA, 'sessions/a1b2c3d4-0000.json');
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(fs.readFileSync(sf, 'utf8')), session: 'interrupted' }));
+  run('stop', { ...base(repo) }, e);
+  assert.equal(fm(onlySession(e, repo, 'closed')).session, 'active');
+  fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(fs.readFileSync(sf, 'utf8')), session: 'interrupted' }));
+  run('post-tool', { ...base(repo), tool_name: 'Bash', tool_input: { command: 'ls' }, tool_response: { stdout: '' } }, e);
+  assert.equal(JSON.parse(fs.readFileSync(sf, 'utf8')).session, 'active');
+});
+
 test('TRAIL_INTERNAL=1이면 아무 파일도 만들지 않음', () => {
   const e = env(); const repo = repoWithConfig();
   run('session-start', { ...base(repo), source: 'startup' }, e, { TRAIL_INTERNAL: '1' });

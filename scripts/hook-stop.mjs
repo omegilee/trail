@@ -1,5 +1,5 @@
 import { runHook } from './lib/hookio.mjs';
-import { openSession, persist } from './lib/session.mjs';
+import { openSession, persist, reactivate } from './lib/session.mjs';
 import { withLock, loadState } from './lib/state.mjs';
 import { captureTranscript } from './lib/capture.mjs';
 import { ensureSessionFolder } from './lib/store.mjs';
@@ -12,6 +12,7 @@ runHook('stop', async input => {
     let s = loadState(input.session_id) || opened.state;
     if (input.transcript_path) s.transcriptPath = input.transcript_path;
     s.lastActivity = nowLocal();
+    reactivate(s);
     s = ensureSessionFolder(s, opened.config);
     s = captureTranscript(s);
     persist(s, opened.config);

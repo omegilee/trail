@@ -69,12 +69,14 @@ export function syncFolder(state) {
   return s;
 }
 
+/** summary.md의 frontmatter만 바꾼다. 폴더가 없으면(옮겨졌거나 지워짐) 아무것도 만들지 않는다. */
 export function writeFrontmatter(state) {
+  if (!state.folder) return;
   const file = sessionPath(state, 'summary.md');
+  if (!fs.existsSync(path.dirname(file))) return;
   let body = '';
   try {
     body = parseDoc(fs.readFileSync(file, 'utf8')).body;
   } catch { /* 새로 씀 */ }
-  fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, stringifyDoc(stateToFrontmatter(state), body));
 }

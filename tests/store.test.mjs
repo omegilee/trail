@@ -56,3 +56,9 @@ test('stateToFrontmatter 필드', () => {
   assert.equal(fm.project, 'app');
   assert.equal(fm.ended, '2026-11-10T15:40:00');
 });
+
+test('[리뷰] 폴더가 없으면 writeFrontmatter는 유령 폴더를 만들지 않음', () => {
+  const dir = tmpDir();
+  writeFrontmatter({ ...mk(dir), folder: 'closed/gone' });
+  assert.equal(fs.existsSync(path.join(dir, 'closed/gone')), false);
+});

@@ -44,9 +44,11 @@ function context(cwd) {
  * 그것도 없으면 가장 최근에 활동한 active 세션.
  */
 function findSession(projectDir, ref) {
-  const states = listStates().filter(s => s.projectDir === projectDir);
+  const all = listStates();
+  const states = all.filter(s => s.projectDir === projectDir);
   if (ref) return states.find(s => s.sessionId.startsWith(ref) || (s.folder && path.basename(s.folder) === ref)) || null;
-  const current = process.env.TRAIL_SESSION_ID && states.find(s => s.sessionId === process.env.TRAIL_SESSION_ID);
+  // 이 Bash가 속한 세션. cd로 다른 저장소에 들어가 있어도 이 세션을 가리킨다.
+  const current = process.env.TRAIL_SESSION_ID && all.find(s => s.sessionId === process.env.TRAIL_SESSION_ID);
   if (current) return current;
   return states.filter(s => s.session === 'active')
     .sort((a, b) => (b.lastActivity || '').localeCompare(a.lastActivity || ''))[0] || null;
@@ -63,28 +65,29 @@ async function cmdStatus({ pos, opt }, ctx) {
   const reason = pos.slice(2).join(' ') || null;
   let s;
   await withLock(target.sessionId, async () => {
-    s = persist(setManual(loadState(target.sessionId), status, reason, nowLocal()), ctx.config);
+    s = persist(setManual(loadState(target.sessionId), status, reason, nowLocal()), loadConfig(target.projectRoot));
   });
-  refreshIndex(ctx.projectDir);
+  refreshIndex(target.projectDir);
   const how = status === 'auto' ? '자동 판정으로 되돌렸습니다' : `${STATUS_LABEL[status]}(으)로 지정했습니다`;
   return { code: 0, out: `${how}: ${STATUS_LABEL[s.status]} · ${s.folder}` };
 }
 
 async function cmdNote({ pos, opt }, ctx) {
   const type = pos[1];
-  const def = ctx.config.types[type];
-  if (!def) return fail(`알 수 없는 타입입니다: ${type}\n사용 가능: ${Object.keys(ctx.config.types).join(', ')}`);
   const content = pos.slice(2).join(' ');
-  if (!content) return fail(USAGE);
+  if (!type || !content) return fail(USAGE);
   const s = findSession(ctx.projectDir, opt.session);
   if (!s) return fail(NO_SESSION);
+  const config = loadConfig(s.projectRoot);
+  const def = config.types[type];
+  if (!def) return fail(`알 수 없는 타입입니다: ${type}\n사용 가능: ${Object.keys(config.types).join(', ')}`);
   // 자유 서술은 content에 넣는다. 사용자 정의 fields가 있으면 첫 필드에도 넣는다.
   const entry = type === 'rule-violation'
     ? { content, ruleId: opt.rule, severity: opt.severity, file: opt.file }
     : { content, ...(def.fields ? { [def.fields[0]]: content } : {}) };
   let line = formatEntry(type, def, entry, 'manual');
   if (type === 'rule-violation') {
-    const v = validateRuleId(opt.rule, ctx.config.rules, ctx.projectRoot);
+    const v = validateRuleId(opt.rule, config.rules, s.projectRoot);
     if (v) line += ` [${v}]`;
   }
   await withLock(s.sessionId, async () => appendEntry(sessionPath(loadState(s.sessionId), 'summary.md'), def.label, line));

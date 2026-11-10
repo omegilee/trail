@@ -2,7 +2,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadConfig } from './config.mjs';
 import { findProjectRoot, resolveProjectDir } from './project.mjs';
-import { newState, loadState, saveState, listStates } from './state.mjs';
+import { newState, loadState, saveState, listStates, withLock } from './state.mjs';
 import { ensureSessionFolder, syncFolder, writeFrontmatter } from './store.mjs';
 import { writeIndex } from './index-md.mjs';
 import { nowLocal } from './paths.mjs';
@@ -49,11 +49,22 @@ export function openSession(input, { create = true } = {}) {
   if (!config.enabled) return null;
   if (existing) return { state: existing, config, created: false };
   if (!create) return null;
-  const projectDir = resolveProjectDir(config.storage, config.project || path.basename(projectRoot), projectRoot);
+  const projectDir = projectDirFor(projectRoot, config);
   const state = newState({
     sessionId: input.session_id, projectRoot, projectDir, startedAt: nowLocal(), transcriptPath: input.transcript_path,
   });
   return { state, config, created: true };
+}
+
+export function projectDirFor(projectRoot, config) {
+  return resolveProjectDir(config.storage, config.project || path.basename(projectRoot), projectRoot);
+}
+
+/** 세션 상태 없이 cwd만으로 프로젝트 기록 폴더를 정한다. 꺼진 프로젝트면 null. */
+export function projectFromCwd(cwd) {
+  const projectRoot = findProjectRoot(cwd || process.cwd());
+  const config = loadConfig(projectRoot);
+  return config.enabled ? { projectRoot, config, projectDir: projectDirFor(projectRoot, config) } : null;
 }
 
 /** 폴더 생성·이동, frontmatter, 상태 저장. */
@@ -70,16 +81,29 @@ export function refreshIndex(projectDir) {
 }
 
 /** 같은 프로젝트에서 SessionEnd 없이 30분 넘게 활동이 없는 다른 세션을 interrupted로 정리한다. */
-export function markInterrupted(projectDir, currentSessionId, now = new Date()) {
-  let n = 0;
-  for (const s of listStates()) {
-    if (s.projectDir !== projectDir || s.sessionId === currentSessionId || s.session !== 'active') continue;
+export async function markInterrupted(projectDir, currentSessionId, now = new Date()) {
+  const stale = s => {
+    if (!s || s.projectDir !== projectDir || s.sessionId === currentSessionId || s.session !== 'active') return false;
     const last = new Date(s.lastActivity).getTime();
-    if (Number.isNaN(last) || now.getTime() - last <= INTERRUPT_MS) continue;
-    s.session = 'interrupted';
-    if (s.folder) writeFrontmatter(s);
-    saveState(s);
-    n++;
+    return !Number.isNaN(last) && now.getTime() - last > INTERRUPT_MS;
+  };
+  let n = 0;
+  for (const candidate of listStates().filter(stale)) {
+    await withLock(candidate.sessionId, async () => {
+      const s = loadState(candidate.sessionId); // 잠금 안에서 다시 읽어 방금 활동했는지 확인
+      if (!stale(s)) return;
+      s.session = 'interrupted';
+      writeFrontmatter(s);
+      saveState(s);
+      n++;
+    });
   }
   return n;
+}
+
+/** interrupted로 표시됐던 세션이 다시 활동하면 active로 되돌린다. 바뀌었으면 true. */
+export function reactivate(state) {
+  if (state.session !== 'interrupted') return false;
+  state.session = 'active';
+  return true;
 }

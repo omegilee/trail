@@ -8,9 +8,15 @@ const HEREDOC = /<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\1(?=\n|$)/g;
 const QUOTED = /'[^']*'|"(?:\\.|[^"\\])*"/g;
 const GLOBAL_OPTS = String.raw`(?:(?:-C|-c)\s+\S+\s+)*`;
 
-/** 따옴표 안 내용과 heredoc 본문을 지우고 명령 단위로 나눈다. */
+/**
+ * heredoc 본문과 따옴표 안 내용을 지우고 명령 단위로 나눈다.
+ * 공백 없는 따옴표 토큰("feat/q")은 브랜치 이름일 수 있으므로 따옴표만 벗긴다.
+ */
 function segments(command) {
-  const bare = command.replace(HEREDOC, '').replace(QUOTED, '""');
+  const bare = command.replace(HEREDOC, '').replace(QUOTED, q => {
+    const inner = q.slice(1, -1);
+    return /^[^\s;&|<>]+$/.test(inner) ? inner : '""';
+  });
   return bare.split(/&&|\|\||[;|\n]/).map(s => s.trim()).filter(Boolean)
     .map(s => s.replace(/^(?:\w+=\S*\s+)+/, ''));
 }
@@ -25,12 +31,13 @@ export function matchCommand(command, stdout = '') {
   if (typeof command !== 'string') return [];
   const out = typeof stdout === 'string' ? stdout : '';
   const ev = [];
+  const okBranch = b => b && b !== 'HEAD' && !/^["']*$/.test(b);
   for (const seg of segments(command)) {
     let m;
     if ((m = new RegExp(String.raw`^git\s+${GLOBAL_OPTS}(?:switch\s+(?:-c|-C|--create)|checkout\s+-[bB])\s+(\S+)`).exec(seg))) {
-      ev.push({ id: 'E3', value: m[1], branch: m[1] });
+      if (okBranch(m[1])) ev.push({ id: 'E3', value: m[1], branch: m[1] });
     } else if ((m = /^git\s+(?:(?:-C|-c)\s+\S+\s+)*worktree\s+add\b.*?\s-[bB]\s+(\S+)/.exec(seg))) {
-      ev.push({ id: 'E3', value: m[1], branch: m[1] });
+      if (okBranch(m[1])) ev.push({ id: 'E3', value: m[1], branch: m[1] });
     } else if (new RegExp(String.raw`^git\s+${GLOBAL_OPTS}commit\b`).test(seg)) {
       const c = /^\[(\S+)(?: \(root-commit\))? ([0-9a-f]{7,40})\]\s*(.*)$/m.exec(out);
       if (c) {

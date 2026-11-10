@@ -27,3 +27,21 @@ test('같은 이름 다른 경로면 해시 접미사, 같은 경로는 같은 �
   assert.equal(resolveProjectDir(store, 'app', '/p/two'), b);
   assert.equal(fs.readFileSync(path.join(a, '.trail-project'), 'utf8').trim(), '/p/one');
 });
+
+test('[리뷰] 프로젝트 이름의 경로 구분자·..·빈 이름은 안전한 이름으로', () => {
+  const store = tmpDir();
+  for (const bad of ['../evil', 'a/b', '..', '']) {
+    const dir = resolveProjectDir(store, bad, `/p/${bad}x`);
+    assert.equal(path.dirname(dir), store, bad);
+    assert.ok(!path.basename(dir).includes('..'), bad);
+  }
+});
+
+test('[리뷰] .trail-project 없는 비어있지 않은 기존 폴더는 차지하지 않음', () => {
+  const store = tmpDir();
+  fs.mkdirSync(path.join(store, 'app'));
+  fs.writeFileSync(path.join(store, 'app/INDEX.md'), '내 노트');
+  const dir = resolveProjectDir(store, 'app', '/p/app');
+  assert.notEqual(dir, path.join(store, 'app'));
+  assert.equal(fs.readFileSync(path.join(store, 'app/INDEX.md'), 'utf8'), '내 노트');
+});

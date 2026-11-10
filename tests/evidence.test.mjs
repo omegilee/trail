@@ -61,3 +61,9 @@ test('issueFromBranch', () => {
   assert.equal(issueFromBranch('34_refactor'), 34);
   assert.equal(issueFromBranch('main'), null);
 });
+
+test('[리뷰] 따옴표 친 브랜치 이름도 실제 이름으로', () => {
+  assert.equal(matchCommand('git checkout -b "feat/q" && git push -u origin HEAD', '')[0].branch, 'feat/q');
+  assert.equal(matchCommand("git switch -c 'feat/12-x'", '')[0].branch, 'feat/12-x');
+  assert.deepEqual(matchCommand('git switch -c ""', ''), []);
+});

@@ -1,5 +1,5 @@
 import { runHook } from './lib/hookio.mjs';
-import { openSession, persist, refreshIndex } from './lib/session.mjs';
+import { openSession, persist, refreshIndex, reactivate } from './lib/session.mjs';
 import { withLock, loadState, saveState } from './lib/state.mjs';
 import { matchCommand } from './lib/evidence.mjs';
 import { applyEvidence } from './lib/classify.mjs';
@@ -15,11 +15,12 @@ runHook('post-tool', async input => {
     let s = loadState(input.session_id) || opened.state;
     const now = nowLocal();
     s.lastActivity = now;
-    if (!evs.length) {
+    const revived = reactivate(s);
+    if (!evs.length && !revived) {
       saveState(s);
       return;
     }
-    s = applyEvidence(s, evs, now);
+    if (evs.length) s = applyEvidence(s, evs, now);
     persist(s, config);
   });
   if (evs.length) refreshIndex(opened.state.projectDir);
