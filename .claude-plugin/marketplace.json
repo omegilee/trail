@@ -1,0 +1,11 @@
+{
+  "name": "trail-local",
+  "owner": { "name": "lsh" },
+  "plugins": [
+    {
+      "name": "trail",
+      "source": "./",
+      "description": "세션 대화·상태를 Markdown으로 기록·분류"
+    }
+  ]
+}
