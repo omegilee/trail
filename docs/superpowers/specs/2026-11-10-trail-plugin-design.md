@@ -111,23 +111,28 @@ rules:
 
 ```markdown
 ---
-session_id: a1b2c3d4-...
-project: my-app
-started: 2026-11-10T14:30
-ended: 2026-11-10T15:40
-session: ended            # active | ended | interrupted
-status: in-progress       # planned | in-progress | done | closed
-stage: pr-open
-status_source: auto       # auto | manual
-status_reason: null
-status_set_at: 2026-11-10T15:40
-work:
-  - branch: fix/12-login-redirect
-    issue: 12
-    pr: 34
-evidence:
-  - { id: E3, at: "2026-11-10T14:52", value: fix/12-login-redirect }
-  - { id: E7, at: "2026-11-10T15:31", value: "https://github.com/o/r/pull/34" }
+세션ID: a1b2c3d4-...
+프로젝트: my-app
+시작: 2026-11-10T14:30:00
+종료: 2026-11-10T15:40:00
+세션: 종료됨              # 진행중 | 종료됨 | 중단됨
+종료사유: prompt_input_exit
+상태: 진행중              # 계획 | 진행중 | 완료 | 종료
+단계: PR 열림             # 없음 | 이슈 | 브랜치 | 커밋 | PR 열림 | PR 병합 | PR 닫힘
+판정: 자동                # 자동 | 수동
+판정사유: null
+판정시각: 2026-11-10T15:40:00
+미커밋: 0
+요약: 완료                # 대기 | 완료 | 실패 (요약 전이면 null)
+브랜치:
+  - fix/12-login-redirect
+이슈:
+  - "#12"
+PR:
+  - "#34 열림"            # 열림 | 초안 | 병합됨 | 닫힘 | 확인불가
+증거:
+  - E3 14:52 fix/12-login-redirect
+  - E7 15:31 https://github.com/o/r/pull/34
 ---
 
 # 로그인 리다이렉트 수정
@@ -140,6 +145,8 @@ evidence:
 ## 후속 작업
 ```
 
+- 속성(frontmatter)은 Obsidian 속성 패널에서 그대로 보이도록 이름·값을 한글로 쓰고, 값은 문자열·숫자·날짜·문자열 목록만 쓴다(중첩 객체 없음). 내부 상태(JSON) 필드와의 대응: `세션ID`=sessionId, `세션`=session, `종료사유`=endReason, `상태`=status, `단계`=stage, `판정`=statusSource, `판정사유`=statusReason, `판정시각`=statusSetAt, `미커밋`=uncommitted, `요약`=summary, `브랜치`·`이슈`·`PR`=work, `증거`=evidence.
+- `증거` 항목은 `<증거ID> <시각> <값>`. 시각은 세션 시작일과 같은 날이면 `HH:mm`, 다르면 `YYYY-MM-DD HH:mm`.
 - 섹션 항목 형식(한 줄, 파싱 가능):
   `- [<severity>] <ruleId> · <파일> — <내용> → <조치> (source: <hook|llm|manual>)`
   타입별 필드가 다르면 `·`로 구분한 필드 순서를 타입 정의의 `fields` 순서로 맞춘다. 비어 있는 필드는 생략한다.
@@ -200,7 +207,7 @@ evidence:
 
 - `/trail:status <planned|in-progress|done|closed|auto> [사유] [--session <id|폴더>]`
 - 대상 기본값은 현재 세션이다.
-- 수동 지정은 단계 순서와 무관하게 어느 상태로든 옮길 수 있다. `status_source: manual`, 사유, 시각을 기록한다.
+- 수동 지정은 단계 순서와 무관하게 어느 상태로든 옮길 수 있다. summary.md 속성에는 `판정: 수동`, 사유, 시각을 기록한다.
 - 수동 지정이 자동 판정보다 우선한다. 이후 새 증거는 `evidence`에만 쌓고 비고에 "수동 지정 이후 새 증거 있음"을 표시한다. `auto`로 해제하면 증거로 다시 판정한다.
 
 ### 5-4. 세션 생명주기 (`session` 필드)
@@ -235,7 +242,7 @@ evidence:
 - 입력: transcript.md, 증거 목록, 프로젝트의 타입 정의.
 - 출력 요구: 제목, slug, 요약 문단, 타입별 항목. 정해진 형식의 JSON으로 받아 스크립트가 summary.md를 쓴다. 상태는 요약 단계에서 바꾸지 않는다.
 - LLM이 뽑은 항목은 `source: llm`. 룰 위반은 설정의 `rules`로 검증해 `[invalid]`, `[unregistered]`를 붙인다.
-- 실패하면 summary.md의 본문을 비워 두고 frontmatter에 `summary: failed`를 남긴다. `/trail:summarize`로 다시 시도할 수 있다.
+- 실패하면 summary.md의 본문을 비워 두고 frontmatter에 `요약: 실패`를 남긴다. `/trail:summarize`로 다시 시도할 수 있다.
 
 ## 8. 명령
 

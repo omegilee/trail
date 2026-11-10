@@ -47,7 +47,7 @@ test('startup → closed 폴더에 summary·transcript 생성', () => {
   run('session-start', { ...base(repo), hook_event_name: 'SessionStart', source: 'startup' }, e);
   const dir = onlySession(e, repo, 'closed');
   assert.match(path.basename(dir), /^\d{4}-\d{2}-\d{2}_\d{4}_a1b2c3d4$/);
-  assert.equal(fm(dir).session, 'active');
+  assert.equal(fm(dir).세션, '진행중');
   assert.ok(fs.existsSync(path.join(dir, 'transcript.md')));
   assert.ok(fs.existsSync(path.join(projectDir(e, repo), 'INDEX.md')));
 });
@@ -66,16 +66,16 @@ test('기존 기능 브랜치에서 시작하면 work.branch만 채우고 closed
   spawnSync('git', ['switch', '-qc', 'feat/5-x'], { cwd: repo });
   run('session-start', { ...base(repo), source: 'startup' }, e);
   const data = fm(onlySession(e, repo, 'closed'));
-  assert.deepEqual(data.work, [{ branch: 'feat/5-x', issue: 5 }]);
+  assert.deepEqual([data.브랜치, data.이슈], [['feat/5-x'], ['#5']]);
 });
 
 test('브랜치 생성 → in-progress로 이동, PR 생성 → pr-open과 INDEX에 #34', () => {
   const e = env(); const repo = repoWithConfig();
   run('session-start', { ...base(repo), source: 'startup' }, e);
   run('post-tool', { ...base(repo), tool_name: 'Bash', tool_input: { command: 'git switch -c fix/12-login' }, tool_response: { stdout: '', stderr: '' } }, e);
-  assert.equal(fm(onlySession(e, repo, 'in-progress')).stage, 'branch');
+  assert.equal(fm(onlySession(e, repo, 'in-progress')).단계, '브랜치');
   run('post-tool', { ...base(repo), tool_name: 'Bash', tool_input: { command: 'gh pr create --fill' }, tool_response: { stdout: 'https://github.com/o/r/pull/34\n' } }, e);
-  assert.equal(fm(onlySession(e, repo, 'in-progress')).stage, 'pr-open');
+  assert.equal(fm(onlySession(e, repo, 'in-progress')).단계, 'PR 열림');
   assert.ok(fs.readFileSync(path.join(projectDir(e, repo), 'INDEX.md'), 'utf8').includes('#34'));
 });
 
@@ -101,7 +101,7 @@ test('end → session ended, reason 기록, manual이면 summary null', () => {
   run('session-start', { ...base(repo), source: 'startup' }, e);
   run('session-end', { ...base(repo), hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }, e);
   const data = fm(onlySession(e, repo, 'closed'));
-  assert.deepEqual([data.session, data.end_reason, data.summary], ['ended', 'prompt_input_exit', null]);
+  assert.deepEqual([data.세션, data.종료사유, data.요약], ['종료됨', 'prompt_input_exit', null]);
   assert.ok(fs.readFileSync(path.join(onlySession(e, repo, 'closed'), 'transcript.md'), 'utf8').includes('로그인 버그'));
 });
 
@@ -110,7 +110,7 @@ test('end → 커밋하지 않은 변경 수 기록', () => {
   run('session-start', { ...base(repo), source: 'startup' }, e);
   writeFile(path.join(repo, 'new.txt'), 'x');
   run('session-end', { ...base(repo), reason: 'other' }, e);
-  assert.equal(fm(onlySession(e, repo, 'closed')).uncommitted, 2); // new.txt + .claude/
+  assert.equal(fm(onlySession(e, repo, 'closed')).미커밋, 2); // new.txt + .claude/
 });
 
 test('end → summary auto면 pending으로 표시하고 요약 프로세스를 띄움', async () => {
@@ -132,7 +132,7 @@ test('resume → 같은 폴더, session active', () => {
   run('session-end', { ...base(repo), reason: 'other' }, e);
   run('session-start', { ...base(repo), source: 'resume' }, e);
   assert.equal(onlySession(e, repo, 'closed'), first);
-  assert.deepEqual([fm(first).session, fm(first).end_reason], ['active', null]);
+  assert.deepEqual([fm(first).세션, fm(first).종료사유], ['진행중', null]);
 });
 
 test('30분 넘게 끝나지 않은 다른 세션은 interrupted', () => {
@@ -144,7 +144,7 @@ test('30분 넘게 끝나지 않은 다른 세션은 interrupted', () => {
   fs.writeFileSync(stateFile, JSON.stringify(s));
   run('session-start', { ...base(repo, 'new00000-1'), source: 'startup' }, e);
   const dir = fs.readdirSync(path.join(projectDir(e, repo), 'closed')).find(n => n.includes('old00000'));
-  assert.equal(fm(path.join(projectDir(e, repo), 'closed', dir)).session, 'interrupted');
+  assert.equal(fm(path.join(projectDir(e, repo), 'closed', dir)).세션, '중단됨');
 });
 
 test('[리뷰] 새 세션 시작 시 refresh가 다른 진행중 세션의 머지를 반영', () => {
@@ -172,7 +172,7 @@ test('[리뷰] interrupted로 표시된 세션이 다시 활동하면 active로 
   run('session-start', { ...base(repo), source: 'startup' }, e);
   fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(fs.readFileSync(sf, 'utf8')), session: 'interrupted' }));
   run('stop', { ...base(repo) }, e);
-  assert.equal(fm(onlySession(e, repo, 'closed')).session, 'active');
+  assert.equal(fm(onlySession(e, repo, 'closed')).세션, '진행중');
   fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(fs.readFileSync(sf, 'utf8')), session: 'interrupted' }));
   run('post-tool', { ...base(repo), tool_name: 'Bash', tool_input: { command: 'ls' }, tool_response: { stdout: '' } }, e);
   assert.equal(JSON.parse(fs.readFileSync(sf, 'utf8')).session, 'active');
