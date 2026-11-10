@@ -1,0 +1,5 @@
+#!/bin/sh
+# 가짜 claude: stdin을 버리고 FAKE_CLAUDE_OUT을 출력. FAKE_CLAUDE_LOG가 있으면 인자와 TRAIL_INTERNAL을 기록
+cat > /dev/null
+[ -n "$FAKE_CLAUDE_LOG" ] && echo "$* TRAIL_INTERNAL=$TRAIL_INTERNAL" >> "$FAKE_CLAUDE_LOG"
+printf '%s' "${FAKE_CLAUDE_OUT:-not json}"

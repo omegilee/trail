@@ -1,0 +1,24 @@
+import { runHook } from './lib/hookio.mjs';
+import { openSession, persist, markInterrupted, refreshIndex, currentBranch, isDefaultBranch } from './lib/session.mjs';
+import { withLock, loadState } from './lib/state.mjs';
+import { setBranch } from './lib/classify.mjs';
+import { nowLocal } from './lib/paths.mjs';
+
+runHook('session-start', async input => {
+  const opened = openSession(input);
+  if (!opened) return;
+  const { config } = opened;
+  const projectDir = opened.state.projectDir;
+  await withLock(input.session_id, async () => {
+    let s = loadState(input.session_id) || opened.state;
+    s.session = 'active';
+    s.endReason = null;
+    s.lastActivity = nowLocal();
+    if (input.transcript_path) s.transcriptPath = input.transcript_path;
+    const branch = currentBranch(input.cwd || s.projectRoot);
+    if (branch && !isDefaultBranch(input.cwd || s.projectRoot, branch)) s = setBranch(s, branch);
+    persist(s, config);
+  });
+  markInterrupted(projectDir, input.session_id);
+  refreshIndex(projectDir);
+});

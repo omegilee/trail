@@ -1,0 +1,164 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { tmpDir, makeGitRepo, writeFile } from './helpers.mjs';
+import { parseDoc } from '../scripts/lib/frontmatter.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const fixture = path.join(root, 'tests/fixtures/transcript.jsonl');
+
+function env() {
+  const home = tmpDir('trail-home-');
+  return {
+    home,
+    vars: { ...process.env, HOME: home, CLAUDE_PLUGIN_DATA: path.join(home, 'data'), PATH: `${root}/tests/fixtures/bin:${process.env.PATH}`, TRAIL_INTERNAL: '' },
+  };
+}
+
+function run(hook, input, e, extra = {}) {
+  const r = spawnSync(process.execPath, [path.join(root, 'scripts', `hook-${hook}.mjs`)], {
+    input: typeof input === 'string' ? input : JSON.stringify(input), env: { ...e.vars, ...extra }, encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  return r;
+}
+
+function repoWithConfig(yaml = 'summary:\n  mode: manual\n') {
+  const repo = makeGitRepo();
+  writeFile(path.join(repo, '.claude/trail.yaml'), yaml);
+  return repo;
+}
+
+const base = (repo, id = 'a1b2c3d4-0000') => ({ session_id: id, transcript_path: fixture, cwd: repo });
+const projectDir = (e, repo) => path.join(e.home, 'trail', path.basename(repo));
+function onlySession(e, repo, status) {
+  const dir = path.join(projectDir(e, repo), status);
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  assert.equal(names.length, 1, `${status}: ${names}`);
+  return path.join(dir, names[0]);
+}
+const fm = dir => parseDoc(fs.readFileSync(path.join(dir, 'summary.md'), 'utf8')).data;
+
+test('startup → closed 폴더에 summary·transcript 생성', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo), hook_event_name: 'SessionStart', source: 'startup' }, e);
+  const dir = onlySession(e, repo, 'closed');
+  assert.match(path.basename(dir), /^\d{4}-\d{2}-\d{2}_\d{4}_a1b2c3d4$/);
+  assert.equal(fm(dir).session, 'active');
+  assert.ok(fs.existsSync(path.join(dir, 'transcript.md')));
+  assert.ok(fs.existsSync(path.join(projectDir(e, repo), 'INDEX.md')));
+});
+
+test('기존 기능 브랜치에서 시작하면 work.branch만 채우고 closed 유지', () => {
+  const e = env(); const repo = repoWithConfig();
+  spawnSync('git', ['switch', '-qc', 'feat/5-x'], { cwd: repo });
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  const data = fm(onlySession(e, repo, 'closed'));
+  assert.deepEqual(data.work, [{ branch: 'feat/5-x', issue: 5 }]);
+});
+
+test('브랜치 생성 → in-progress로 이동, PR 생성 → pr-open과 INDEX에 #34', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  run('post-tool', { ...base(repo), tool_name: 'Bash', tool_input: { command: 'git switch -c fix/12-login' }, tool_response: { stdout: '', stderr: '' } }, e);
+  assert.equal(fm(onlySession(e, repo, 'in-progress')).stage, 'branch');
+  run('post-tool', { ...base(repo), tool_name: 'Bash', tool_input: { command: 'gh pr create --fill' }, tool_response: { stdout: 'https://github.com/o/r/pull/34\n' } }, e);
+  assert.equal(fm(onlySession(e, repo, 'in-progress')).stage, 'pr-open');
+  assert.ok(fs.readFileSync(path.join(projectDir(e, repo), 'INDEX.md'), 'utf8').includes('#34'));
+});
+
+test('Bash가 아닌 도구와 증거 없는 명령은 폴더를 옮기지 않음', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  run('post-tool', { ...base(repo), tool_name: 'Read', tool_input: { file_path: 'x' }, tool_response: {} }, e);
+  run('post-tool', { ...base(repo), tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: { stdout: 'ok' } }, e);
+  onlySession(e, repo, 'closed');
+});
+
+test('stop → transcript.md에 내용 추가, 두 번 실행해도 중복 없음', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  run('stop', { ...base(repo), hook_event_name: 'Stop', stop_hook_active: false }, e);
+  run('stop', { ...base(repo), hook_event_name: 'Stop', stop_hook_active: false }, e);
+  const t = fs.readFileSync(path.join(onlySession(e, repo, 'closed'), 'transcript.md'), 'utf8');
+  assert.equal((t.match(/로그인 버그 고쳐줘/g) || []).length, 1);
+});
+
+test('end → session ended, reason 기록, manual이면 summary null', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  run('session-end', { ...base(repo), hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }, e);
+  const data = fm(onlySession(e, repo, 'closed'));
+  assert.deepEqual([data.session, data.end_reason, data.summary], ['ended', 'prompt_input_exit', null]);
+  assert.ok(fs.readFileSync(path.join(onlySession(e, repo, 'closed'), 'transcript.md'), 'utf8').includes('로그인 버그'));
+});
+
+test('end → 커밋하지 않은 변경 수 기록', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  writeFile(path.join(repo, 'new.txt'), 'x');
+  run('session-end', { ...base(repo), reason: 'other' }, e);
+  assert.equal(fm(onlySession(e, repo, 'closed')).uncommitted, 2); // new.txt + .claude/
+});
+
+test('end → summary auto면 pending으로 표시하고 요약 프로세스를 띄움', async () => {
+  const e = env(); const repo = repoWithConfig('summary:\n  mode: auto\n');
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  run('session-end', { ...base(repo), reason: 'other' }, e, { TRAIL_SUMMARIZE_DRY: '1' });
+  const s = JSON.parse(fs.readFileSync(path.join(e.vars.CLAUDE_PLUGIN_DATA, 'sessions/a1b2c3d4-0000.json'), 'utf8'));
+  assert.equal(s.summary, 'pending');
+  const log = path.join(e.vars.CLAUDE_PLUGIN_DATA, 'summarize-dry.log');
+  for (let i = 0; i < 60 && !fs.existsSync(log); i++) await new Promise(r => setTimeout(r, 50));
+  const spawned = fs.readFileSync(log, 'utf8');
+  assert.ok(spawned.includes('a1b2c3d4-0000 TRAIL_INTERNAL=1'));
+});
+
+test('resume → 같은 폴더, session active', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  const first = onlySession(e, repo, 'closed');
+  run('session-end', { ...base(repo), reason: 'other' }, e);
+  run('session-start', { ...base(repo), source: 'resume' }, e);
+  assert.equal(onlySession(e, repo, 'closed'), first);
+  assert.deepEqual([fm(first).session, fm(first).end_reason], ['active', null]);
+});
+
+test('30분 넘게 끝나지 않은 다른 세션은 interrupted', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo, 'old00000-1'), source: 'startup' }, e);
+  const stateFile = path.join(e.vars.CLAUDE_PLUGIN_DATA, 'sessions/old00000-1.json');
+  const s = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  s.lastActivity = '2000-01-01T00:00:00';
+  fs.writeFileSync(stateFile, JSON.stringify(s));
+  run('session-start', { ...base(repo, 'new00000-1'), source: 'startup' }, e);
+  const dir = fs.readdirSync(path.join(projectDir(e, repo), 'closed')).find(n => n.includes('old00000'));
+  assert.equal(fm(path.join(projectDir(e, repo), 'closed', dir)).session, 'interrupted');
+});
+
+test('TRAIL_INTERNAL=1이면 아무 파일도 만들지 않음', () => {
+  const e = env(); const repo = repoWithConfig();
+  run('session-start', { ...base(repo), source: 'startup' }, e, { TRAIL_INTERNAL: '1' });
+  assert.equal(fs.existsSync(path.join(e.home, 'trail')), false);
+});
+
+test('enabled:false 프로젝트는 아무 파일도 만들지 않음', () => {
+  const e = env(); const repo = repoWithConfig('enabled: false\n');
+  run('session-start', { ...base(repo), source: 'startup' }, e);
+  run('post-tool', { ...base(repo), tool_name: 'Bash', tool_input: { command: 'git switch -c a' }, tool_response: { stdout: '' } }, e);
+  assert.equal(fs.existsSync(path.join(e.home, 'trail')), false);
+});
+
+test('깨진 stdin이어도 exit 0', () => {
+  const e = env();
+  for (const h of ['session-start', 'post-tool', 'stop', 'session-end', 'refresh']) run(h, '{not json', e);
+});
+
+test('git 저장소가 아닌 cwd에서도 동작', () => {
+  const e = env(); const d = tmpDir();
+  run('session-start', { ...base(d), source: 'startup' }, e);
+  run('session-end', { ...base(d), reason: 'other' }, e);
+  onlySession(e, d, 'closed');
+});
