@@ -7,6 +7,12 @@ export function expandHome(p) {
   return p;
 }
 
+/** 로컬 시간 `YYYY-MM-DDTHH:MM:SS` (시간대 표기 없음). */
+export function nowLocal(d = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
 /** 플러그인 데이터 폴더. 업데이트 후에도 유지되는 ${CLAUDE_PLUGIN_DATA}를 쓴다. */
 export function dataDir() {
   return process.env.CLAUDE_PLUGIN_DATA || path.join(os.homedir(), '.claude/plugins/data/trail');
