@@ -1,6 +1,6 @@
 {
   "name": "trail",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Claude Code 세션 대화·상태 기록 플러그인",
   "directories": {
     "doc": "docs"
