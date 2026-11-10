@@ -1,0 +1,121 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadConfig } from './lib/config.mjs';
+import { findProjectRoot, resolveProjectDir } from './lib/project.mjs';
+import { listStates, loadState, withLock } from './lib/state.mjs';
+import { setManual, STATUSES } from './lib/classify.mjs';
+import { persist, refreshIndex } from './lib/session.mjs';
+import { sessionPath } from './lib/store.mjs';
+import { formatEntry, validateRuleId, appendEntry } from './lib/entries.mjs';
+import { refreshProject } from './lib/refresh.mjs';
+import { summarizeSession } from './lib/summary.mjs';
+import { STATUS_LABEL } from './lib/index-md.mjs';
+import { nowLocal } from './lib/paths.mjs';
+
+const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const USAGE = `사용법:
+  trail status <planned|in-progress|done|closed|auto> [사유] [--session <ID 앞부분|폴더>]
+  trail note <타입> <내용> [--rule <ID>] [--severity <critical|high|medium|low>] [--file <경로>] [--session ...]
+  trail summarize [--session ...]
+  trail refresh
+  trail init`;
+
+function parseArgs(argv) {
+  const pos = [];
+  const opt = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith('--') && i + 1 < argv.length) opt[argv[i].slice(2)] = argv[++i];
+    else pos.push(argv[i]);
+  }
+  return { pos, opt };
+}
+
+function context(cwd) {
+  const projectRoot = findProjectRoot(cwd);
+  const config = loadConfig(projectRoot);
+  const projectDir = resolveProjectDir(config.storage, config.project || path.basename(projectRoot), projectRoot);
+  return { projectRoot, config, projectDir };
+}
+
+/** --session이 있으면 ID 앞부분·폴더 이름으로, 없으면 가장 최근에 활동한 active 세션. */
+function findSession(projectDir, ref) {
+  const states = listStates().filter(s => s.projectDir === projectDir);
+  if (ref) return states.find(s => s.sessionId.startsWith(ref) || (s.folder && path.basename(s.folder) === ref)) || null;
+  return states.filter(s => s.session === 'active')
+    .sort((a, b) => (b.lastActivity || '').localeCompare(a.lastActivity || ''))[0] || null;
+}
+
+const fail = out => ({ code: 1, out });
+const NO_SESSION = '활성 세션을 찾지 못했습니다. --session으로 지정하세요.';
+
+async function cmdStatus({ pos, opt }, ctx) {
+  const status = pos[1];
+  if (status !== 'auto' && !STATUSES.includes(status)) return fail(USAGE);
+  const target = findSession(ctx.projectDir, opt.session);
+  if (!target) return fail(NO_SESSION);
+  const reason = pos.slice(2).join(' ') || null;
+  let s;
+  await withLock(target.sessionId, async () => {
+    s = persist(setManual(loadState(target.sessionId), status, reason, nowLocal()), ctx.config);
+  });
+  refreshIndex(ctx.projectDir);
+  const how = status === 'auto' ? '자동 판정으로 되돌렸습니다' : `${STATUS_LABEL[status]}(으)로 지정했습니다`;
+  return { code: 0, out: `${how}: ${STATUS_LABEL[s.status]} · ${s.folder}` };
+}
+
+async function cmdNote({ pos, opt }, ctx) {
+  const type = pos[1];
+  const def = ctx.config.types[type];
+  if (!def) return fail(`알 수 없는 타입입니다: ${type}\n사용 가능: ${Object.keys(ctx.config.types).join(', ')}`);
+  const content = pos.slice(2).join(' ');
+  if (!content) return fail(USAGE);
+  const s = findSession(ctx.projectDir, opt.session);
+  if (!s) return fail(NO_SESSION);
+  // 자유 서술은 content에 넣는다. 사용자 정의 fields가 있으면 첫 필드에도 넣는다.
+  const entry = type === 'rule-violation'
+    ? { content, ruleId: opt.rule, severity: opt.severity, file: opt.file }
+    : { content, ...(def.fields ? { [def.fields[0]]: content } : {}) };
+  let line = formatEntry(type, def, entry, 'manual');
+  if (type === 'rule-violation') {
+    const v = validateRuleId(opt.rule, ctx.config.rules, ctx.projectRoot);
+    if (v) line += ` [${v}]`;
+  }
+  await withLock(s.sessionId, async () => appendEntry(sessionPath(loadState(s.sessionId), 'summary.md'), def.label, line));
+  return { code: 0, out: `${def.label}에 추가했습니다: ${line}` };
+}
+
+async function cmdSummarize({ opt }, ctx) {
+  const s = findSession(ctx.projectDir, opt.session);
+  if (!s) return fail(NO_SESSION);
+  const ok = await summarizeSession(s.sessionId);
+  const after = loadState(s.sessionId);
+  return ok ? { code: 0, out: `요약했습니다: ${after.title} · ${after.folder}` } : fail('요약에 실패했습니다. summary.md의 summary: failed를 확인하세요.');
+}
+
+async function cmdRefresh(_args, ctx) {
+  const n = await refreshProject(ctx.projectDir);
+  return { code: 0, out: `PR 상태를 갱신했습니다. 상태가 바뀐 세션 ${n}개.` };
+}
+
+function cmdInit(_args, cwd) {
+  const projectRoot = findProjectRoot(cwd);
+  const file = path.join(projectRoot, '.claude/trail.yaml');
+  if (fs.existsSync(file)) return fail(`이미 있습니다: ${file}`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.copyFileSync(path.join(pluginRoot, 'templates/trail.yaml'), file);
+  return { code: 0, out: `만들었습니다: ${file}` };
+}
+
+/** @returns {Promise<{code:number, out:string}>} */
+export async function main(argv, cwd) {
+  const args = parseArgs(argv);
+  const cmd = args.pos[0];
+  if (cmd === 'init') return cmdInit(args, cwd);
+  const handlers = { status: cmdStatus, note: cmdNote, summarize: cmdSummarize, refresh: cmdRefresh };
+  if (!handlers[cmd]) return fail(USAGE);
+  const ctx = context(cwd);
+  if (!ctx.config.enabled) return fail('이 프로젝트는 .claude/trail.yaml에서 Trail이 꺼져 있습니다.');
+  return handlers[cmd](args, ctx);
+}

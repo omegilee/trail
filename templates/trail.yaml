@@ -1,0 +1,26 @@
+# Trail 프로젝트 설정 — 모든 항목은 선택입니다. 주석을 풀어 쓰세요.
+# 자세한 설명: 플러그인의 GUIDE.md
+
+# 이 프로젝트에서 Trail을 끌 때
+# enabled: false
+
+# 기록 저장소 루트 (기본 ~/trail). 상대 경로는 프로젝트 루트 기준
+# storage: ~/trail
+
+# 저장소 안 프로젝트 폴더 이름 (기본: git 루트 폴더 이름)
+# project: my-app
+
+# 요약: auto면 세션이 끝날 때 claude -p로 자동 요약, manual이면 /trail:summarize로만
+# summary:
+#   mode: auto
+#   model: claude-haiku-5-5
+
+# 섹션 타입: 기본 4개(rule-violation, improvement, decision, follow-up)에 추가하거나 라벨을 바꿈
+# types:
+#   decision: { label: 결정 사항 }
+#   perf-issue: { label: 성능 이슈, fields: [target, metric, before, after] }
+
+# 룰 ID 검증 (둘 다 선택)
+# rules:
+#   id_pattern: '^[PCS]-[a-z0-9-]+$'   # 형식 검증 → 안 맞으면 [invalid]
+#   index: rules/INDEX.yaml            # 등록 검증 → 목록에 없으면 [unregistered]

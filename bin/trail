@@ -1,0 +1,13 @@
+#!/usr/bin/env node
+// Trail CLI. 플러그인 bin/은 Bash PATH에 추가되므로 /trail:* 명령이 이 파일을 호출한다.
+import { main } from '../scripts/cli.mjs';
+
+if (process.env.TRAIL_INTERNAL === '1') process.exit(0);
+try {
+  const { code, out } = await main(process.argv.slice(2), process.cwd());
+  (code === 0 ? process.stdout : process.stderr).write(out + '\n');
+  process.exit(code);
+} catch (err) {
+  process.stderr.write(`trail: ${err?.message || err}\n`);
+  process.exit(1);
+}
