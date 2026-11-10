@@ -20,10 +20,42 @@ function readProjectConfig(projectRoot) {
   }
 }
 
+const DEFAULTS = { model: 'claude-haiku-5-5', intervalMinutes: 10, mode: 'auto', idleDropDays: 3, idleDoneDays: 7 };
+const OPTION_KEYS = ['SUMMARY_MODEL', 'SUMMARY_INTERVAL_MINUTES', 'SUMMARY_MODE', 'IDLE_DROP_DAYS', 'IDLE_DONE_DAYS'];
+
+/** 전역 설정: 훅에는 CLAUDE_PLUGIN_OPTION_*, CLI(Bash)에는 SessionStart가 내보낸 TRAIL_OPT_*. */
+function globalOption(key) {
+  const v = process.env[`CLAUDE_PLUGIN_OPTION_${key}`] ?? process.env[`TRAIL_OPT_${key}`];
+  return v === undefined || v === '' ? undefined : v;
+}
+
+/** SessionStart가 CLAUDE_ENV_FILE로 CLI에 넘길 전역 설정 맵. */
+export function globalOptionEnv() {
+  const out = {};
+  for (const k of OPTION_KEYS) {
+    const v = process.env[`CLAUDE_PLUGIN_OPTION_${k}`];
+    if (v !== undefined && v !== '') out[`TRAIL_OPT_${k}`] = v;
+  }
+  return out;
+}
+
+const positive = v => {
+  const n = typeof v === 'string' && v.trim() === '' ? NaN : Number(v);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+};
+const nonEmpty = v => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+const mode = v => (v === 'auto' || v === 'manual' ? v : undefined);
+
+/** 프로젝트 값 → 전역 값 → 기본값 순으로, 유효한 첫 값을 고른다. */
+function pick(check, projectValue, globalKey, fallback) {
+  return check(projectValue) ?? check(globalOption(globalKey)) ?? fallback;
+}
+
 /**
- * 프로젝트 설정(.claude/trail.yaml)을 기본값과 병합한다.
+ * 프로젝트 설정(.claude/trail.yaml)을 전역 설정·기본값과 병합한다.
  * @returns {{enabled:boolean, storage:string, project:string|null,
- *   summary:{mode:'auto'|'manual', model:string},
+ *   summary:{mode:'auto'|'manual', model:string, intervalMinutes:number},
+ *   timing:{idleDropDays:number, idleDoneDays:number},
  *   types:Record<string,{label:string, fields?:string[]}>,
  *   rules:{id_pattern?:string, index?:string}}}
  */
@@ -41,13 +73,19 @@ export function loadConfig(projectRoot) {
   }
 
   const summary = raw.summary && typeof raw.summary === 'object' ? raw.summary : {};
+  const timing = raw.timing && typeof raw.timing === 'object' ? raw.timing : {};
   return {
     enabled: raw.enabled !== false,
     storage,
     project: typeof raw.project === 'string' && raw.project ? raw.project : null,
     summary: {
-      mode: summary.mode === 'manual' ? 'manual' : 'auto',
-      model: typeof summary.model === 'string' && summary.model ? summary.model : 'claude-haiku-5-5',
+      mode: pick(mode, summary.mode, 'SUMMARY_MODE', DEFAULTS.mode),
+      model: pick(nonEmpty, summary.model, 'SUMMARY_MODEL', DEFAULTS.model),
+      intervalMinutes: pick(positive, summary.interval_minutes, 'SUMMARY_INTERVAL_MINUTES', DEFAULTS.intervalMinutes),
+    },
+    timing: {
+      idleDropDays: pick(positive, timing.idle_drop_days, 'IDLE_DROP_DAYS', DEFAULTS.idleDropDays),
+      idleDoneDays: pick(positive, timing.idle_done_days, 'IDLE_DONE_DAYS', DEFAULTS.idleDoneDays),
     },
     types,
     rules: raw.rules && typeof raw.rules === 'object' ? { ...raw.rules } : {},

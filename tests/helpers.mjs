@@ -29,3 +29,21 @@ export function useDataDir() {
   process.env.CLAUDE_PLUGIN_DATA = dir;
   return dir;
 }
+
+/** 환경변수를 잠시 바꿔 fn을 실행하고 원래대로 돌린다. */
+export function withEnv(vars, fn) {
+  const saved = {};
+  for (const k of Object.keys(vars)) {
+    saved[k] = process.env[k];
+    if (vars[k] === undefined) delete process.env[k];
+    else process.env[k] = vars[k];
+  }
+  try {
+    return fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
