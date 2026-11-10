@@ -25,7 +25,7 @@ const LABELS = {
     'pr-open': 'PR 열림', 'pr-merged': 'PR 병합', 'pr-closed': 'PR 닫힘',
   },
   statusSource: { auto: '자동', manual: '수동' },
-  summary: { pending: '대기', done: '완료', failed: '실패' },
+  summary: { pending: '대기', done: '완료', failed: '실패', stale: '재작성 대기' },
   prState: { open: '열림', draft: '초안', merged: '병합됨', closed: '닫힘', unknown: '확인불가' },
 };
 

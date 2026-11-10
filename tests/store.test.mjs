@@ -81,3 +81,7 @@ test('[리뷰] 폴더가 없으면 writeFrontmatter는 유령 폴더를 만들�
   writeFrontmatter({ ...mk(dir), folder: 'closed/gone' });
   assert.equal(fs.existsSync(path.join(dir, 'closed/gone')), false);
 });
+
+test('재개 후 다시 요약할 세션은 요약: 재작성 대기', () => {
+  assert.equal(stateToFrontmatter({ ...mk('/t/app'), summary: 'stale' }).요약, '재작성 대기');
+});
