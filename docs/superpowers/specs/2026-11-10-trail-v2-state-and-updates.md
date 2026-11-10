@@ -106,8 +106,23 @@ trail status <계획|진행중|중단|완료|planned|in-progress|dropped|done|au
 ## 8. 열린 질문
 
 - "세션 상태에 따른 메시지 작성"의 의미 (별도 논의)
-- 3일·7일, 10분을 설정으로 바꿀 수 있게 할지 (기본: `.claude/trail.yaml`의 `rules`와 별개로 `timing.idle_drop_days: 3`, `timing.idle_done_days: 7`, `timing.summary_interval_minutes: 10`로 노출)
 
-## 9. 요약 모델
+## 9. 설정 가능한 파라미터
 
-- 기본 `claude-haiku-5-5`. 현재 가장 저렴한 모델이다(입력 $0.10 / 출력 $0.50 per 100만 토큰, 2026-10-06 기준 요금표). `.claude/trail.yaml`의 `summary.model`로 바꿀 수 있다.
+요약 모델과 갱신 주기를 포함해 아래 값은 모두 기본값이 있고, 바꿀 수 있다.
+
+| 파라미터 | 기본값 | 의미 |
+|---|---|---|
+| `summary.model` | `claude-haiku-5-5` | 요약 모델. 현재 가장 저렴한 모델(입력 $0.10 / 출력 $0.50 per 100만 토큰, 2026-10-06 기준 요금표) |
+| `summary.interval_minutes` | `10` | 요약 갱신 주기(최대 N분마다 한 번) |
+| `summary.mode` | `auto` | `manual`이면 자동 갱신 끔 |
+| `timing.idle_drop_days` | `3` | 무활동 며칠 뒤 중단 |
+| `timing.idle_done_days` | `7` | 무활동 며칠 뒤 완료 |
+
+### 설정 위치와 우선순위 (높은 것부터)
+
+1. **프로젝트** `.claude/trail.yaml` — 그 프로젝트에만 적용
+2. **플러그인 전역 설정** — 모든 프로젝트의 기본값. 플러그인 매니페스트의 `userConfig`로 선언하고, 사용자는 설치할 때 `--config summary_model=...` 또는 나중에 `claude plugin configure trail`로 바꾼다. 훅에는 `CLAUDE_PLUGIN_OPTION_<KEY>` 환경변수로 들어오고, CLI(Bash)에는 이 값이 없으므로 SessionStart가 `CLAUDE_ENV_FILE`로 함께 내보낸다.
+3. **내장 기본값** — 위 표
+
+잘못된 값(음수, 숫자가 아님, 빈 모델 이름)은 무시하고 다음 순위 값을 쓴다.
