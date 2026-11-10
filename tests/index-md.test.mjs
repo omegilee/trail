@@ -23,8 +23,8 @@ test('INDEX는 planned·in-progress만, 같은 브랜치끼리 묶음', () => {
   assert.ok(md.startsWith(`# Trail — ${path.basename(dir)}`));
   assert.equal((md.match(/^## fix\/1$/mg) || []).length, 1);
   assert.ok(md.includes('## (브랜치 없음)'));
-  assert.ok(md.includes('| 진행중 | pr-open | #34 | 2026-11-10 15:40 | [f1](in-progress/f1/summary.md) |'));
-  assert.ok(md.includes('[f3](planned/f3/summary.md)'));
+  assert.ok(md.includes('| 진행중 | pr-open | #34 | 2026-11-10 15:40 | [f1](in-progress/f1/f1.md) |'));
+  assert.ok(md.includes('[f3](planned/f3/f3.md)'));
   assert.ok(!md.includes('f4'));
   assert.ok(!md.includes('f5'));
 });

@@ -1,5 +1,5 @@
 ---
-description: 세션 요약(summary.md)을 만들거나 다시 만듭니다
+description: 세션 요약 문서를 만들거나 다시 만듭니다
 argument-hint: [--session <ID 앞부분|폴더>]
 ---
 

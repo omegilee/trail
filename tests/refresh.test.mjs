@@ -7,7 +7,7 @@ import { prState } from '../scripts/lib/gh.mjs';
 import { refreshProject } from '../scripts/lib/refresh.mjs';
 import { newState, saveState, loadState } from '../scripts/lib/state.mjs';
 import { applyEvidence } from '../scripts/lib/classify.mjs';
-import { ensureSessionFolder, writeFrontmatter } from '../scripts/lib/store.mjs';
+import { ensureSessionFolder, writeFrontmatter, summaryPath } from '../scripts/lib/store.mjs';
 import { loadConfig } from '../scripts/lib/config.mjs';
 import { tmpDir, useDataDir } from './helpers.mjs';
 
@@ -45,7 +45,7 @@ test('merged면 done 폴더로 이동하고 INDEX에서 빠짐', async () => {
   const s = loadState('aaaaaaaa-1');
   assert.equal(s.status, 'done');
   assert.ok(s.folder.startsWith('done/'));
-  assert.ok(fs.existsSync(path.join(dir, s.folder, 'summary.md')));
+  assert.ok(fs.existsSync(summaryPath(s)));
   assert.ok(!fs.readFileSync(path.join(dir, 'INDEX.md'), 'utf8').includes('aaaaaaaa'));
 });
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPrompt, parseSummaryOutput, summarizeSession } from '../scripts/lib/summary.mjs';
 import { newState, saveState, loadState } from '../scripts/lib/state.mjs';
-import { ensureSessionFolder, sessionPath } from '../scripts/lib/store.mjs';
+import { ensureSessionFolder, summaryPath, transcriptFilePath } from '../scripts/lib/store.mjs';
 import { loadConfig, DEFAULT_TYPES } from '../scripts/lib/config.mjs';
 import { appendEntry } from '../scripts/lib/entries.mjs';
 import { parseDoc } from '../scripts/lib/frontmatter.mjs';
@@ -26,7 +26,7 @@ function setup(yaml) {
   if (yaml) writeFile(path.join(root, '.claude/trail.yaml'), yaml);
   let s = newState({ sessionId: 'a1b2c3d4-0000', projectRoot: root, projectDir: tmpDir(), startedAt: '2026-11-10T14:30:00', transcriptPath: '' });
   s = ensureSessionFolder(s, loadConfig(root));
-  fs.appendFileSync(sessionPath(s, 'transcript.md'), '### 사용자 · 14:30\n\n로그인 고쳐줘\n');
+  fs.appendFileSync(transcriptFilePath(s), '### 사용자 · 14:30\n\n로그인 고쳐줘\n');
   saveState(s);
   return s;
 }
@@ -65,14 +65,14 @@ test('buildPrompt에 타입·증거가 들어가고 긴 transcript는 앞뒤만'
 test('정상 출력 → 제목·섹션·slug 폴더명, manual 항목 보존, 미등록 룰 표시', async () => {
   let s = setup('rules:\n  index: rules.yaml\n');
   writeFile(path.join(root, 'rules.yaml'), 'S-temporal: {}\n');
-  appendEntry(sessionPath(s, 'summary.md'), '결정 사항', '- 직접 남긴 결정 (source: manual)');
+  appendEntry(summaryPath(s), '결정 사항', '- 직접 남긴 결정 (source: manual)');
   process.env.FAKE_CLAUDE_OUT = JSON.stringify(OUT);
   process.env.FAKE_CLAUDE_LOG = path.join(root, 'claude.log');
   assert.equal(await summarizeSession('a1b2c3d4-0000'), true);
   s = loadState('a1b2c3d4-0000');
   assert.equal(s.summary, 'done');
-  assert.ok(s.folder.endsWith('2026-11-10_1430_a1b2c3d4_fix-login-redirect'));
-  const doc = parseDoc(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8'));
+  assert.equal(path.basename(s.folder), '로그인 리다이렉트 수정_a1b2c3d4', '세션 제목이 없으면 요약 제목으로 이름을 정함');
+  const doc = parseDoc(fs.readFileSync(summaryPath(s), 'utf8'));
   assert.equal(doc.data.요약, '완료');
   assert.ok(doc.body.includes('# 로그인 리다이렉트 수정\n'));
   assert.ok(doc.body.includes('## 요약\n\n리다이렉트 경로를 하나로 합쳤다.\n'));
@@ -86,12 +86,12 @@ test('정상 출력 → 제목·섹션·slug 폴더명, manual 항목 보존, �
 
 test('JSON 아닌 출력 → summary failed, 본문 유지', async () => {
   let s = setup();
-  const before = parseDoc(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8')).body;
+  const before = parseDoc(fs.readFileSync(summaryPath(s), 'utf8')).body;
   process.env.FAKE_CLAUDE_OUT = 'sorry';
   assert.equal(await summarizeSession('a1b2c3d4-0000'), false);
   s = loadState('a1b2c3d4-0000');
   assert.equal(s.summary, 'failed');
-  assert.equal(parseDoc(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8')).body, before);
+  assert.equal(parseDoc(fs.readFileSync(summaryPath(s), 'utf8')).body, before);
 });
 
 test('요약은 상태(status)를 바꾸지 않음', async () => {

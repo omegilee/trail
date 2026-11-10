@@ -48,26 +48,30 @@ function render(o) {
 /**
  * transcript(.jsonl)의 fromOffset 바이트 이후를 Markdown으로 바꾼다.
  * 개행으로 끝나지 않은 마지막 줄은 다음 호출로 미룬다.
- * @returns {{markdown:string, offset:number}}
+ * 그 구간에 나온 세션 제목(앱 제목 custom-title, 자동 제목 ai-title)의 마지막 값도 돌려준다.
+ * @returns {{markdown:string, offset:number, customTitle:string|null, aiTitle:string|null}}
  */
 export function convertTranscript(jsonlPath, fromOffset) {
+  const empty = { markdown: '', offset: fromOffset, customTitle: null, aiTitle: null };
   let buf;
   try {
     const fd = fs.openSync(jsonlPath, 'r');
     try {
       const size = fs.fstatSync(fd).size;
-      if (size <= fromOffset) return { markdown: '', offset: fromOffset };
+      if (size <= fromOffset) return empty;
       buf = Buffer.alloc(size - fromOffset);
       fs.readSync(fd, buf, 0, buf.length, fromOffset);
     } finally {
       fs.closeSync(fd);
     }
   } catch {
-    return { markdown: '', offset: fromOffset };
+    return empty;
   }
   const end = buf.lastIndexOf(0x0a);
-  if (end === -1) return { markdown: '', offset: fromOffset };
+  if (end === -1) return empty;
   const chunks = [];
+  let customTitle = null;
+  let aiTitle = null;
   for (const line of buf.subarray(0, end).toString('utf8').split('\n')) {
     if (!line.trim()) continue;
     let o;
@@ -76,8 +80,10 @@ export function convertTranscript(jsonlPath, fromOffset) {
     } catch {
       continue;
     }
+    if (o?.type === 'custom-title' && typeof o.customTitle === 'string' && o.customTitle.trim()) customTitle = o.customTitle.trim();
+    if (o?.type === 'ai-title' && typeof o.aiTitle === 'string' && o.aiTitle.trim()) aiTitle = o.aiTitle.trim();
     const md = render(o);
     if (md) chunks.push(md);
   }
-  return { markdown: chunks.length ? chunks.join('\n') + '\n' : '', offset: fromOffset + end + 1 };
+  return { markdown: chunks.length ? chunks.join('\n') + '\n' : '', offset: fromOffset + end + 1, customTitle, aiTitle };
 }

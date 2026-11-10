@@ -8,7 +8,7 @@ import { main } from '../scripts/cli.mjs';
 import { openSession, persist } from '../scripts/lib/session.mjs';
 import { applyEvidence } from '../scripts/lib/classify.mjs';
 import { loadState, saveState } from '../scripts/lib/state.mjs';
-import { sessionPath } from '../scripts/lib/store.mjs';
+import { summaryPath } from '../scripts/lib/store.mjs';
 import { parseDoc } from '../scripts/lib/frontmatter.mjs';
 import { tmpDir, useDataDir, writeFile, makeGitRepo } from './helpers.mjs';
 
@@ -34,7 +34,7 @@ test('status done → done 폴더, (수동) 사유 기록', async () => {
   const s = loadState('a1b2c3d4-0000');
   assert.deepEqual([s.status, s.statusSource, s.statusReason], ['done', 'manual', 'PR 없이 끝냄']);
   assert.ok(s.folder.startsWith('done/'));
-  assert.equal(parseDoc(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8')).data.판정, '수동');
+  assert.equal(parseDoc(fs.readFileSync(summaryPath(s), 'utf8')).data.판정, '수동');
 });
 
 test('status auto → 증거로 재판정', async () => {
@@ -96,14 +96,14 @@ test('note decision → 결정 사항 섹션에 source: manual', async () => {
   const s = startSession();
   const r = await main(['note', 'decision', 'A안으로', '간다'], repo);
   assert.equal(r.code, 0, r.out);
-  assert.ok(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8').includes('## 결정 사항\n\n- A안으로 간다 (source: manual)'));
+  assert.ok(fs.readFileSync(summaryPath(s), 'utf8').includes('## 결정 사항\n\n- A안으로 간다 (source: manual)'));
 });
 
 test('note rule-violation 옵션과 형식 검증', async () => {
   writeFile(path.join(repo, '.claude/trail.yaml'), `storage: ${tmpDir()}\nrules:\n  id_pattern: "^S-"\n`);
   const s = startSession();
   await main(['note', 'rule-violation', '트레이스', '누락', '--rule', 'X-1', '--severity', 'high', '--file', 'a.ts'], repo);
-  assert.ok(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8').includes('- [high] X-1 · a.ts — 트레이스 누락 (source: manual) [invalid]'));
+  assert.ok(fs.readFileSync(summaryPath(s), 'utf8').includes('- [high] X-1 · a.ts — 트레이스 누락 (source: manual) [invalid]'));
 });
 
 test('모르는 타입 → code 1', async () => {

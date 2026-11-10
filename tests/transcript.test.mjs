@@ -41,7 +41,7 @@ test('offset 이후만 변환', () => {
 });
 
 test('없는 파일이면 빈 결과', () => {
-  assert.deepEqual(convertTranscript('/nope/x.jsonl', 7), { markdown: '', offset: 7 });
+  assert.deepEqual(convertTranscript('/nope/x.jsonl', 7), { markdown: '', offset: 7, customTitle: null, aiTitle: null });
 });
 
 test('긴 도구 요약은 120자로 자름', () => {
@@ -50,4 +50,19 @@ test('긴 도구 요약은 120자로 자름', () => {
   fs.writeFileSync(f, JSON.stringify({ type: 'assistant', timestamp: '2026-11-10T05:30:00Z', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'x'.repeat(300) } }] } }) + '\n');
   const line = convertTranscript(f, 0).markdown.trim();
   assert.equal(line, '- 🔧 Bash: ' + 'x'.repeat(119) + '…');
+});
+
+test('앱 제목(custom-title)과 자동 제목(ai-title)의 최신 값을 돌려줌', () => {
+  const dir = tmpDir();
+  const f = path.join(dir, 't.jsonl');
+  fs.writeFileSync(f, [
+    { type: 'ai-title', aiTitle: '처음 제목' },
+    { type: 'ai-title', aiTitle: '나중 제목' },
+    { type: 'custom-title', customTitle: '내용 확인' },
+  ].map(o => JSON.stringify(o)).join('\n') + '\n');
+  const r = convertTranscript(f, 0);
+  assert.equal(r.aiTitle, '나중 제목');
+  assert.equal(r.customTitle, '내용 확인');
+  assert.equal(r.markdown, '');
+  assert.deepEqual([convertTranscript(f, r.offset).aiTitle, convertTranscript(f, r.offset).customTitle], [null, null]);
 });

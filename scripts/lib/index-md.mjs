@@ -33,7 +33,7 @@ export function writeIndex(projectDir, states) {
     for (const s of list) {
       const prs = s.work.filter(w => w.pr).map(w => `#${w.pr}`).join(' ');
       const name = path.basename(s.folder);
-      const link = `[${name}](${s.folder.split(path.sep).join('/')}/summary.md)`;
+      const link = `[${name}](${s.folder.split(path.sep).join('/')}/${name}.md)`;
       md += `| ${STATUS_LABEL[s.status]} | ${s.stage} | ${prs} | ${time(s.lastActivity)} | ${link} | ${cell(notes(s))} |\n`;
     }
   }

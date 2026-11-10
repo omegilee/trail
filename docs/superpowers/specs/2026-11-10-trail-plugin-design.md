@@ -98,13 +98,12 @@ rules:
 ├── in-progress/      # 진행중
 ├── done/             # 완료
 └── closed/           # 종료
-    └── 2026-11-10_1430_a1b2c3d4_fix-login/
-        ├── summary.md
-        └── transcript.md
+    └── 로그인 수정_a1b2c3d4/
+        ├── 로그인 수정_a1b2c3d4.md       # 이 문서에서 "summary.md"라고 부르는 요약 문서
+        └── 로그인 수정_a1b2c3d4_원문.md  # 이 문서에서 "transcript.md"라고 부르는 원문 문서
 ```
 
-- 세션 폴더 이름: `{YYYY-MM-DD}_{HHMM}_{session_id 앞 8자리}_{slug}`. 시각은 세션 시작 로컬 시간.
-- slug: 요약 단계에서 정한다. 요약 전에는 slug 없이 만들고, 요약 후 이름을 바꾼다. 영문 소문자 kebab-case 3~5단어.
+- 세션 폴더·문서 이름: `{세션 제목}_{session_id 앞 8자리}`. 세션 제목 우선순위는 앱 제목(transcript의 custom-title) > 자동 제목(ai-title) > 요약 제목 > `제목 없음`이고, 바뀌면 폴더·문서 이름을 따라 바꾼다(2026-11-10 변경, 이전: 날짜_시각_ID_slug).
 - 상태가 바뀌면 세션 폴더를 해당 상태 폴더로 옮긴다(rename 한 번).
 
 ### `summary.md`
@@ -240,7 +239,7 @@ PR:
 
 - 실행: SessionEnd가 `summarize.mjs`를 분리된 백그라운드 프로세스로 띄우거나(`auto`), `/trail:summarize`로 실행한다.
 - 입력: transcript.md, 증거 목록, 프로젝트의 타입 정의.
-- 출력 요구: 제목, slug, 요약 문단, 타입별 항목. 정해진 형식의 JSON으로 받아 스크립트가 summary.md를 쓴다. 상태는 요약 단계에서 바꾸지 않는다.
+- 출력 요구: 제목, 요약 문단, 타입별 항목. 정해진 형식의 JSON으로 받아 스크립트가 summary.md를 쓴다. 상태는 요약 단계에서 바꾸지 않는다.
 - LLM이 뽑은 항목은 `source: llm`. 룰 위반은 설정의 `rules`로 검증해 `[invalid]`, `[unregistered]`를 붙인다.
 - 실패하면 summary.md의 본문을 비워 두고 frontmatter에 `요약: 실패`를 남긴다. `/trail:summarize`로 다시 시도할 수 있다.
 

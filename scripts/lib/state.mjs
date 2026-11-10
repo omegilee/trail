@@ -13,7 +13,7 @@ import { dataDir } from './paths.mjs';
  *   evidence:{id:string, at:string, value:string}[],
  *   newEvidenceAfterManual:boolean, transcriptPath:string, transcriptOffset:number,
  *   endReason:string|null, uncommitted:number, summary:'pending'|'done'|'failed'|null,
- *   slug:string|null, title:string|null
+ *   title:string|null, customTitle:string|null, aiTitle:string|null
  * }} State
  */
 
@@ -34,7 +34,7 @@ export function newState({ sessionId, projectRoot, projectDir, startedAt, transc
     statusSource: 'auto', statusReason: null, statusSetAt: startedAt,
     work: [], evidence: [], newEvidenceAfterManual: false,
     transcriptPath: transcriptPath || '', transcriptOffset: 0,
-    endReason: null, uncommitted: 0, summary: null, slug: null, title: null,
+    endReason: null, uncommitted: 0, summary: null, title: null, customTitle: null, aiTitle: null,
   };
 }
 

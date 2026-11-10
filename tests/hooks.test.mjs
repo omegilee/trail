@@ -40,15 +40,17 @@ function onlySession(e, repo, status) {
   assert.equal(names.length, 1, `${status}: ${names}`);
   return path.join(dir, names[0]);
 }
-const fm = dir => parseDoc(fs.readFileSync(path.join(dir, 'summary.md'), 'utf8')).data;
+const sum = dir => path.join(dir, `${path.basename(dir)}.md`);
+const raw = dir => path.join(dir, `${path.basename(dir)}_원문.md`);
+const fm = dir => parseDoc(fs.readFileSync(sum(dir), 'utf8')).data;
 
 test('startup → closed 폴더에 summary·transcript 생성', () => {
   const e = env(); const repo = repoWithConfig();
   run('session-start', { ...base(repo), hook_event_name: 'SessionStart', source: 'startup' }, e);
   const dir = onlySession(e, repo, 'closed');
-  assert.match(path.basename(dir), /^\d{4}-\d{2}-\d{2}_\d{4}_a1b2c3d4$/);
+  assert.equal(path.basename(dir), '제목 없음_a1b2c3d4');
   assert.equal(fm(dir).세션, '진행중');
-  assert.ok(fs.existsSync(path.join(dir, 'transcript.md')));
+  assert.ok(fs.existsSync(raw(dir)));
   assert.ok(fs.existsSync(path.join(projectDir(e, repo), 'INDEX.md')));
 });
 
@@ -92,7 +94,7 @@ test('stop → transcript.md에 내용 추가, 두 번 실행해도 중복 없�
   run('session-start', { ...base(repo), source: 'startup' }, e);
   run('stop', { ...base(repo), hook_event_name: 'Stop', stop_hook_active: false }, e);
   run('stop', { ...base(repo), hook_event_name: 'Stop', stop_hook_active: false }, e);
-  const t = fs.readFileSync(path.join(onlySession(e, repo, 'closed'), 'transcript.md'), 'utf8');
+  const t = fs.readFileSync(raw(onlySession(e, repo, 'closed')), 'utf8');
   assert.equal((t.match(/로그인 버그 고쳐줘/g) || []).length, 1);
 });
 
@@ -102,7 +104,7 @@ test('end → session ended, reason 기록, manual이면 summary null', () => {
   run('session-end', { ...base(repo), hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }, e);
   const data = fm(onlySession(e, repo, 'closed'));
   assert.deepEqual([data.세션, data.종료사유, data.요약], ['종료됨', 'prompt_input_exit', null]);
-  assert.ok(fs.readFileSync(path.join(onlySession(e, repo, 'closed'), 'transcript.md'), 'utf8').includes('로그인 버그'));
+  assert.ok(fs.readFileSync(raw(onlySession(e, repo, 'closed')), 'utf8').includes('로그인 버그'));
 });
 
 test('end → 커밋하지 않은 변경 수 기록', () => {
@@ -201,4 +203,17 @@ test('git 저장소가 아닌 cwd에서도 동작', () => {
   run('session-start', { ...base(d), source: 'startup' }, e);
   run('session-end', { ...base(d), reason: 'other' }, e);
   onlySession(e, d, 'closed');
+});
+
+test('세션 제목이 생기면 폴더·파일 이름이 제목_세션ID로 바뀜', () => {
+  const e = env(); const repo = repoWithConfig();
+  const t = path.join(e.home, 't.jsonl');
+  fs.copyFileSync(fixture, t);
+  run('session-start', { ...base(repo), transcript_path: t, source: 'startup' }, e);
+  fs.appendFileSync(t, '\n' + JSON.stringify({ type: 'custom-title', customTitle: '내용 확인', sessionId: 'a1b2c3d4-0000' }) + '\n');
+  run('stop', { ...base(repo), transcript_path: t }, e);
+  const dir = onlySession(e, repo, 'closed');
+  assert.equal(path.basename(dir), '내용 확인_a1b2c3d4');
+  assert.ok(fs.readFileSync(raw(dir), 'utf8').includes('로그인 버그'));
+  assert.ok(fs.readFileSync(path.join(projectDir(e, repo), 'INDEX.md'), 'utf8') !== null);
 });

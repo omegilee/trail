@@ -3,7 +3,7 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { loadConfig } from './config.mjs';
 import { loadState, saveState, withLock, listStates } from './state.mjs';
-import { sessionPath, syncFolder, stateToFrontmatter, writeFrontmatter } from './store.mjs';
+import { summaryPath, transcriptFilePath, syncFolder, stateToFrontmatter, writeFrontmatter } from './store.mjs';
 import { parseDoc, stringifyDoc } from './frontmatter.mjs';
 import { formatEntry, validateRuleId, DEFAULT_FIELDS } from './entries.mjs';
 import { writeIndex } from './index-md.mjs';
@@ -24,7 +24,7 @@ export function buildPrompt(transcriptMd, state, types) {
   return `다음은 Claude Code 세션의 대화 기록이다. 세션을 요약해 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
 
 형식:
-{"title": "한국어 제목(30자 이내)", "slug": "영문 소문자 kebab-case 3~5단어", "summary": "무엇을 요청받아 무엇을 했고 어디까지 됐는지 3~5문장",
+{"title": "한국어 제목(30자 이내)", "summary": "무엇을 요청받아 무엇을 했고 어디까지 됐는지 3~5문장",
  "entries": {"<타입 키>": [{"<필드>": "값"}]}}
 
 타입 (대화에 근거가 있는 항목만, 없으면 빈 배열):
@@ -104,14 +104,14 @@ function renderBody(parsed, oldBody, config, projectRoot) {
   return body;
 }
 
-/** 세션 요약을 만들어 summary.md 본문을 다시 쓴다. 상태(status)는 바꾸지 않는다. */
+/** 세션 요약을 만들어 요약 문서 본문을 다시 쓴다. 상태(status)는 바꾸지 않는다. */
 export async function summarizeSession(sessionId) {
   const first = loadState(sessionId);
   if (!first || !first.folder) return false;
   const config = loadConfig(first.projectRoot);
   let transcript = '';
   try {
-    transcript = fs.readFileSync(sessionPath(first, 'transcript.md'), 'utf8');
+    transcript = fs.readFileSync(transcriptFilePath(first), 'utf8');
   } catch { /* 빈 기록 */ }
   const parsed = parseSummaryOutput(await runClaude(buildPrompt(transcript, first, config.types), config.summary.model));
 
@@ -123,10 +123,10 @@ export async function summarizeSession(sessionId) {
       saveState(s);
       return false;
     }
-    const oldBody = parseDoc(fs.readFileSync(sessionPath(s, 'summary.md'), 'utf8')).body;
-    Object.assign(s, { title: parsed.title, summary: 'done', ...(parsed.slug ? { slug: parsed.slug } : {}) });
-    s = syncFolder(s);
-    fs.writeFileSync(sessionPath(s, 'summary.md'), stringifyDoc(stateToFrontmatter(s), renderBody(parsed, oldBody, config, s.projectRoot)));
+    const oldBody = parseDoc(fs.readFileSync(summaryPath(s), 'utf8')).body;
+    Object.assign(s, { title: parsed.title, summary: 'done' });
+    s = syncFolder(s); // 앱 제목이 없으면 요약 제목으로 이름이 바뀜
+    fs.writeFileSync(summaryPath(s), stringifyDoc(stateToFrontmatter(s), renderBody(parsed, oldBody, config, s.projectRoot)));
     saveState(s);
     writeIndex(s.projectDir, listStates());
     return true;

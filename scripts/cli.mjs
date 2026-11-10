@@ -6,7 +6,7 @@ import { findProjectRoot, resolveProjectDir } from './lib/project.mjs';
 import { listStates, loadState, withLock } from './lib/state.mjs';
 import { setManual, STATUSES } from './lib/classify.mjs';
 import { persist, refreshIndex } from './lib/session.mjs';
-import { sessionPath } from './lib/store.mjs';
+import { summaryPath } from './lib/store.mjs';
 import { formatEntry, validateRuleId, appendEntry } from './lib/entries.mjs';
 import { refreshProject } from './lib/refresh.mjs';
 import { summarizeSession } from './lib/summary.mjs';
@@ -90,7 +90,7 @@ async function cmdNote({ pos, opt }, ctx) {
     const v = validateRuleId(opt.rule, config.rules, s.projectRoot);
     if (v) line += ` [${v}]`;
   }
-  await withLock(s.sessionId, async () => appendEntry(sessionPath(loadState(s.sessionId), 'summary.md'), def.label, line));
+  await withLock(s.sessionId, async () => appendEntry(summaryPath(loadState(s.sessionId)), def.label, line));
   return { code: 0, out: `${def.label}에 추가했습니다: ${line}` };
 }
 
@@ -99,7 +99,7 @@ async function cmdSummarize({ opt }, ctx) {
   if (!s) return fail(NO_SESSION);
   const ok = await summarizeSession(s.sessionId);
   const after = loadState(s.sessionId);
-  return ok ? { code: 0, out: `요약했습니다: ${after.title} · ${after.folder}` } : fail('요약에 실패했습니다. summary.md의 summary: failed를 확인하세요.');
+  return ok ? { code: 0, out: `요약했습니다: ${after.title} · ${after.folder}` } : fail('요약에 실패했습니다. 요약 문서의 요약: 실패 속성을 확인하세요.');
 }
 
 async function cmdRefresh(_args, ctx) {

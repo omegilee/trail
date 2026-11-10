@@ -2,12 +2,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseDoc, stringifyDoc } from './frontmatter.mjs';
 
-/** `{YYYY-MM-DD}_{HHMM}_{session_id 앞 8자리}[_{slug}]` */
-export function folderName(startedAt, sessionId, slug) {
-  const date = startedAt.slice(0, 10);
-  const hhmm = startedAt.slice(11, 13) + startedAt.slice(14, 16);
-  return [date, hhmm, sessionId.slice(0, 8), slug].filter(Boolean).join('_');
+const MAX_TITLE = 60;
+
+/** 파일 이름에 못 쓰는 문자·제어 문자·앞쪽 점을 없애고 60자로 자른다. */
+function safeTitle(t) {
+  const clean = String(t || '').replace(/[\/\\:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').trim();
+  return [...clean].slice(0, MAX_TITLE).join('').trim();
 }
+
+/**
+ * 세션 폴더·파일 이름: `<세션 제목>_<세션ID 앞 8자리>`.
+ * 제목은 사이드바와 같은 앱 제목(custom-title) > 자동 제목(ai-title) > 요약 제목 > "제목 없음".
+ */
+export function displayName(state) {
+  const title = safeTitle(state.customTitle) || safeTitle(state.aiTitle) || safeTitle(state.title) || '제목 없음';
+  return `${title}_${state.sessionId.slice(0, 8)}`;
+}
+
+const summaryName = base => `${base}.md`;
+const transcriptName = base => `${base}_원문.md`;
 
 /**
  * 요약 전 본문. 섹션은 항목이 생길 때만 만든다(/trail:note나 요약 단계에서 appendEntry가 생성).
@@ -64,34 +77,54 @@ export function stateToFrontmatter(s) {
   };
 }
 
-export function sessionPath(state, file) {
-  return path.join(state.projectDir, state.folder, file);
+/** 요약 문서 경로: `<폴더>/<폴더 이름>.md` (Obsidian에서 이 이름이 문서 제목으로 보임) */
+export function summaryPath(state) {
+  return path.join(state.projectDir, state.folder, summaryName(path.basename(state.folder)));
 }
 
-/** 세션 폴더가 없으면 `<status>/<folderName>/`에 summary.md·transcript.md를 만든다. */
+/** 대화 원문 경로: `<폴더>/<폴더 이름>_원문.md` */
+export function transcriptFilePath(state) {
+  return path.join(state.projectDir, state.folder, transcriptName(path.basename(state.folder)));
+}
+
+/** 세션 폴더가 없으면 `<상태>/<제목_ID>/`에 요약·원문 문서를 만든다. */
 export function ensureSessionFolder(state, config) {
   const s = { ...state };
   if (s.folder && fs.existsSync(path.join(s.projectDir, s.folder))) return s;
-  s.folder = path.join(s.status, folderName(s.startedAt, s.sessionId, s.slug));
-  const dir = path.join(s.projectDir, s.folder);
-  fs.mkdirSync(dir, { recursive: true });
-  const summary = path.join(dir, 'summary.md');
-  if (!fs.existsSync(summary)) fs.writeFileSync(summary, stringifyDoc(stateToFrontmatter(s), summarySkeleton(config.types)));
-  const transcript = path.join(dir, 'transcript.md');
-  if (!fs.existsSync(transcript)) fs.writeFileSync(transcript, '# 대화 원문\n\n');
+  s.folder = path.join(s.status, displayName(s));
+  fs.mkdirSync(path.join(s.projectDir, s.folder), { recursive: true });
+  if (!fs.existsSync(summaryPath(s))) fs.writeFileSync(summaryPath(s), stringifyDoc(stateToFrontmatter(s), summarySkeleton(config.types)));
+  if (!fs.existsSync(transcriptFilePath(s))) fs.writeFileSync(transcriptFilePath(s), '# 대화 원문\n\n');
   return s;
 }
 
-/** status나 slug가 바뀌어 폴더 위치가 달라졌으면 rename 한 번으로 옮긴다. */
+function renameIfPresent(dir, names, to) {
+  for (const n of names) {
+    const from = path.join(dir, n);
+    if (n !== to && fs.existsSync(from) && !fs.existsSync(path.join(dir, to))) {
+      fs.renameSync(from, path.join(dir, to));
+      return;
+    }
+  }
+}
+
+/**
+ * 상태나 제목이 바뀌어 위치·이름이 달라졌으면 폴더를 rename 하고 안의 문서 이름도 맞춘다.
+ * 예전 이름(summary.md·transcript.md, 이전 제목)도 새 이름으로 옮긴다.
+ */
 export function syncFolder(state) {
   const s = { ...state };
-  const want = path.join(s.status, folderName(s.startedAt, s.sessionId, s.slug));
+  const want = path.join(s.status, displayName(s));
   if (s.folder === want) return s;
   const from = s.folder ? path.join(s.projectDir, s.folder) : null;
   const to = path.join(s.projectDir, want);
   if (from && fs.existsSync(from) && !fs.existsSync(to)) {
+    const oldBase = path.basename(s.folder);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.renameSync(from, to);
+    const base = path.basename(want);
+    renameIfPresent(to, [summaryName(oldBase), 'summary.md'], summaryName(base));
+    renameIfPresent(to, [transcriptName(oldBase), 'transcript.md'], transcriptName(base));
     s.folder = want;
   } else if (!from || !fs.existsSync(from)) {
     s.folder = want;
@@ -99,10 +132,10 @@ export function syncFolder(state) {
   return s;
 }
 
-/** summary.md의 frontmatter만 바꾼다. 폴더가 없으면(옮겨졌거나 지워짐) 아무것도 만들지 않는다. */
+/** 요약 문서의 frontmatter만 바꾼다. 폴더가 없으면(옮겨졌거나 지워짐) 아무것도 만들지 않는다. */
 export function writeFrontmatter(state) {
   if (!state.folder) return;
-  const file = sessionPath(state, 'summary.md');
+  const file = summaryPath(state);
   if (!fs.existsSync(path.dirname(file))) return;
   let body = '';
   try {
