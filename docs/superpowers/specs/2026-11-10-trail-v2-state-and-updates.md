@@ -52,7 +52,7 @@ trail status <계획|진행중|중단|완료|planned|in-progress|dropped|done|au
 |---|---|---|---|---|---|
 | 세션 시작 | — | 생성 | 빈 문서 | ✔ | 생성, 시간 규칙 적용 |
 | 질문 제출 (UserPromptSubmit) | — | 마지막활동 | — | — | — |
-| 응답 완료 (Stop) | 덧붙임 | 마지막활동 | **증분 갱신 예약 (최대 5분마다)** | — | 제목 바뀌면 이름 변경 |
+| 응답 완료 (Stop) | 덧붙임 | 마지막활동 | **증분 갱신 예약 (최대 10분마다)** | — | 제목 바뀌면 이름 변경 |
 | `trail status` | — | ✔ | — | ✔ | 이동 |
 | `/trail:note` | — | — | 섹션에 추가 | — | — |
 | `/trail:summarize` (선택) | — | ✔ | 원문 전체로 다시 씀 | ✔ | — |
@@ -64,7 +64,7 @@ trail status <계획|진행중|중단|완료|planned|in-progress|dropped|done|au
 
 ### 5-1. 시점
 
-- **최대 5분마다 한 번** 갱신한다. 응답이 끝날 때(Stop) 예약된 갱신이 없으면 5분 뒤 갱신을 예약하고, 이미 예약돼 있으면 그대로 둔다. 그 사이에 오간 Q&A는 예약된 한 번에 묶여 반영된다. 대화가 계속되면 5분마다 한 번, 대화가 멈추면 마지막 Q&A도 5분 안에 반영된다.
+- **최대 10분마다 한 번** 갱신한다. 응답이 끝날 때(Stop) 예약된 갱신이 없으면 10분 뒤 갱신을 예약하고, 이미 예약돼 있으면 그대로 둔다. 그 사이에 오간 Q&A는 예약된 한 번에 묶여 반영된다. 대화가 계속되면 10분마다 한 번, 대화가 멈추면 마지막 Q&A도 10분 안에 반영된다.
 - 한 세션에 동시에 하나만 실행한다. 실행 중에 새 Q&A가 오면 "다시 해야 함"만 표시하고, 끝난 뒤 한 번 더 실행한다.
 - `summary.mode: manual`이면 자동 갱신을 하지 않는다(`/trail:summarize`로만). 기본값은 `auto`.
 
@@ -106,4 +106,8 @@ trail status <계획|진행중|중단|완료|planned|in-progress|dropped|done|au
 ## 8. 열린 질문
 
 - "세션 상태에 따른 메시지 작성"의 의미 (별도 논의)
-- 3일·7일, 5분을 설정으로 바꿀 수 있게 할지 (기본: `.claude/trail.yaml`의 `rules`와 별개로 `timing.idle_drop_days: 3`, `timing.idle_done_days: 7`, `timing.summary_interval_minutes: 5`로 노출)
+- 3일·7일, 10분을 설정으로 바꿀 수 있게 할지 (기본: `.claude/trail.yaml`의 `rules`와 별개로 `timing.idle_drop_days: 3`, `timing.idle_done_days: 7`, `timing.summary_interval_minutes: 10`로 노출)
+
+## 9. 요약 모델
+
+- 기본 `claude-haiku-5-5`. 현재 가장 저렴한 모델이다(입력 $0.10 / 출력 $0.50 per 100만 토큰, 2026-10-06 기준 요금표). `.claude/trail.yaml`의 `summary.model`로 바꿀 수 있다.
