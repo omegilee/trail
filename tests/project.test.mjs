@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { findProjectRoot, resolveProjectDir } from '../scripts/lib/project.mjs';
 import { tmpDir, makeGitRepo } from './helpers.mjs';
+import { execFileSync } from 'node:child_process';
 
 /** 독립 프로젝트로 분류되는 폴더(.git 있음) */
 function proj(name) {
@@ -53,4 +54,32 @@ test('[리뷰] .trail-project 없는 비어있지 않은 기존 폴더는 차지
   const dir = resolveProjectDir(store, 'app', proj('app'));
   assert.notEqual(dir, path.join(store, 'app'));
   assert.equal(fs.readFileSync(path.join(store, 'app/INDEX.md'), 'utf8'), '내 노트');
+});
+
+test('Trail 흔적(INDEX.md·빈 상태 폴더·.DS_Store)만 있는 주인 없는 폴더는 다시 씀', () => {
+  const store = tmpDir();
+  const left = path.join(store, 'app');
+  fs.mkdirSync(path.join(left, 'in-progress'), { recursive: true });
+  fs.writeFileSync(path.join(left, 'INDEX.md'), '# Trail — app\n');
+  fs.writeFileSync(path.join(left, '.DS_Store'), '');
+  fs.writeFileSync(path.join(left, 'in-progress', '.DS_Store'), '');
+  const root = proj('app');
+  assert.equal(resolveProjectDir(store, 'app', root), left);
+  assert.equal(fs.readFileSync(path.join(left, '.trail-project'), 'utf8').trim(), root);
+});
+
+test('상태 폴더 안에 세션이 남아 있으면 다시 쓰지 않음', () => {
+  const store = tmpDir();
+  const left = path.join(store, 'app');
+  fs.mkdirSync(path.join(left, 'done', '어떤 세션_12345678'), { recursive: true });
+  assert.notEqual(resolveProjectDir(store, 'app', proj('app')), left);
+});
+
+test('git worktree에서 연 세션은 원래 저장소로 분류', () => {
+  const repo = makeGitRepo();
+  const wt = path.join(tmpDir(), 'wt');
+  execFileSync('git', ['worktree', 'add', '-q', wt, '-b', 'feature-x'], { cwd: repo, stdio: 'pipe' });
+  assert.equal(findProjectRoot(wt), repo);
+  fs.mkdirSync(path.join(wt, 'sub'));
+  assert.equal(findProjectRoot(path.join(wt, 'sub')), repo);
 });

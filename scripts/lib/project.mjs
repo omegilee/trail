@@ -6,10 +6,16 @@ import { execFileSync } from 'node:child_process';
 /** git 루트를 찾는다. git 저장소가 아니면 cwd를 그대로 쓴다. */
 export function findProjectRoot(cwd) {
   try {
-    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+    const [top, common] = execFileSync('git', ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'], {
       cwd, stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000,
-    }).toString().trim();
-    return out ? fs.realpathSync(out) : cwd;
+    }).toString().trim().split('\n');
+    if (!top) return cwd;
+    // git worktree에서 연 세션은 원래 저장소로 묶는다(공용 .git 폴더의 상위가 원래 저장소).
+    if (common && path.basename(common) === '.git') {
+      const main = path.dirname(common);
+      if (fs.existsSync(main)) return fs.realpathSync(main);
+    }
+    return fs.realpathSync(top);
   } catch {
     return cwd;
   }
@@ -23,12 +29,34 @@ function owner(dir) {
   }
 }
 
-function claimable(dir) {
+const STATUS_DIRS = new Set(['planned', 'in-progress', 'dropped', 'done', 'closed']);
+/** Trail이 만든 INDEX.md인가(첫 줄이 `# Trail —`). 사용자가 만든 INDEX.md는 흔적으로 보지 않는다. */
+function isTrailIndex(file) {
   try {
-    return fs.readdirSync(dir).length === 0;
+    return fs.readFileSync(file, 'utf8').startsWith('# Trail —');
+  } catch {
+    return false;
+  }
+}
+
+/** 비어 있거나, Trail이 남긴 흔적(Trail INDEX.md, .DS_Store, 비어 있는 상태 폴더)만 있으면 다시 쓸 수 있다. */
+function claimable(dir) {
+  let names;
+  try {
+    names = fs.readdirSync(dir);
   } catch {
     return true; // 없음
   }
+  return names.every(n => {
+    if (n === '.DS_Store') return true;
+    if (n === 'INDEX.md') return isTrailIndex(path.join(dir, n));
+    if (!STATUS_DIRS.has(n)) return false;
+    try {
+      return fs.readdirSync(path.join(dir, n)).every(x => x === '.DS_Store');
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** 경로 구분자·앞쪽 점을 없애 저장소 밖으로 나가지 못하게 한다. 빈 이름은 'root'. */
