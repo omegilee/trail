@@ -174,3 +174,21 @@ test('full 모드는 이미 반영된 원문도 전부 보냄', async () => {
   await summarizeSession('a1b2c3d4-0000', { full: true });
   assert.ok(fs.readFileSync(process.env.FAKE_CLAUDE_STDIN, 'utf8').includes('로그인 고쳐줘'));
 });
+
+test('[e2e] 프롬프트가 빈 필드는 생략하라고 지시', () => {
+  for (const p of [buildFullPrompt('x', DEFAULT_TYPES), buildIncrementalPrompt({ previousSummary: '', existingItems: {}, newTranscript: 'x', types: DEFAULT_TYPES })]) {
+    assert.ok(p.includes('값이 없는 필드는 넣지 말 것'));
+  }
+});
+
+test('[e2e] "대화에 언급되지 않음" 같은 채움 값은 항목에서 뺌', async () => {
+  const s = setup();
+  process.env.FAKE_CLAUDE_OUT = JSON.stringify({ title: 't', summary: 's', entries: {
+    decision: [{ decision: '로그 형식은 JSON', alternatives: '대화에 언급되지 않음', reason: '대화에 명시된 이유 없음' }],
+    'follow-up': [{ task: '로그 회전 정책 문서화', priority: '없음', issue: 'N/A' }],
+  } });
+  await summarizeSession('a1b2c3d4-0000');
+  const body = parseDoc(fs.readFileSync(summaryPath(loadState('a1b2c3d4-0000')), 'utf8')).body;
+  assert.ok(body.includes('- 로그 형식은 JSON (source: llm)'));
+  assert.ok(body.includes('- 로그 회전 정책 문서화 (source: llm)'));
+});

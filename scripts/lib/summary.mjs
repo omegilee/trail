@@ -29,7 +29,8 @@ const FORMAT = `형식:
 
 const RULES = `- 대화에 없는 내용을 만들지 말 것.
 - rule-violation의 severity는 critical|high|medium|low 중 하나. ruleId는 대화에 명시된 경우에만.
-- 작업 상태(완료 여부)는 판단하지 말 것.`;
+- 작업 상태(완료 여부)는 판단하지 말 것.
+- 값이 없는 필드는 넣지 말 것. "언급되지 않음", "없음", "N/A" 같은 채움 문구를 쓰지 말 것.`;
 
 /** 원문 전체로 처음부터 요약한다(/trail:summarize). */
 export function buildFullPrompt(transcriptMd, types) {
@@ -150,11 +151,17 @@ function readRange(file, from, to) {
   }
 }
 
+// LLM이 지시를 어기고 빈 필드를 채움 문구로 채운 경우를 걸러 낸다.
+const PLACEHOLDER = /^(없음|n\/?a|none|-|대화에\s?(언급|명시)[^]*(않음|없음)|(언급|명시)[^]*(않음|없음))$/i;
+function dropPlaceholders(entry) {
+  return Object.fromEntries(Object.entries(entry).filter(([, v]) => !(typeof v === 'string' && PLACEHOLDER.test(v.trim()))));
+}
+
 function renderBody(parsed, oldBody, config, projectRoot) {
   let body = `\n# ${parsed.title}\n\n## 요약\n\n${parsed.summary}\n\n`;
   for (const [key, def] of Object.entries(config.types)) {
     const items = Array.isArray(parsed.entries[key]) ? parsed.entries[key] : [];
-    const lines = items.filter(x => x && typeof x === 'object').map(entry => {
+    const lines = items.filter(x => x && typeof x === 'object').map(dropPlaceholders).map(entry => {
       let line = formatEntry(key, def, entry, 'llm');
       if (key === 'rule-violation') {
         const v = validateRuleId(entry.ruleId, config.rules, projectRoot);
