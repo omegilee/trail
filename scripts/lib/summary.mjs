@@ -7,39 +7,76 @@ import { summaryPath, transcriptFilePath, syncFolder, stateToFrontmatter, writeF
 import { parseDoc, stringifyDoc } from './frontmatter.mjs';
 import { formatEntry, validateRuleId, DEFAULT_FIELDS } from './entries.mjs';
 import { writeIndex } from './index-md.mjs';
+import { nowLocal } from './paths.mjs';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+){0,4}$/;
 const MAX = 60000;
 
-function clipTranscript(md) {
+function clip(md) {
   return md.length > MAX ? `${md.slice(0, 10000)}\n\n…(중략)…\n\n${md.slice(-50000)}` : md;
 }
 
-export function buildPrompt(transcriptMd, state, types) {
-  const typeLines = Object.entries(types).map(([key, def]) => {
+function typeLines(types) {
+  return Object.entries(types).map(([key, def]) => {
     const fields = def.fields || DEFAULT_FIELDS[key] || ['content'];
     return `- ${key} (${def.label}): 필드 ${fields.join(', ')}`;
   }).join('\n');
-  const evidence = state.evidence.map(e => `- ${e.id}: ${e.value}`).join('\n') || '- (없음)';
+}
+
+const FORMAT = `형식:
+{"title": "한국어 제목(30자 이내)", "summary": "무엇을 요청받아 무엇을 했고 어디까지 됐는지 3~5문장",
+ "entries": {"<타입 키>": [{"<필드>": "값"}]}}`;
+
+const RULES = `- 대화에 없는 내용을 만들지 말 것.
+- rule-violation의 severity는 critical|high|medium|low 중 하나. ruleId는 대화에 명시된 경우에만.
+- 작업 상태(완료 여부)는 판단하지 말 것.`;
+
+/** 원문 전체로 처음부터 요약한다(/trail:summarize). */
+export function buildFullPrompt(transcriptMd, types) {
   return `다음은 Claude Code 세션의 대화 기록이다. 세션을 요약해 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
 
-형식:
-{"title": "한국어 제목(30자 이내)", "summary": "무엇을 요청받아 무엇을 했고 어디까지 됐는지 3~5문장",
- "entries": {"<타입 키>": [{"<필드>": "값"}]}}
+${FORMAT}
 
 타입 (대화에 근거가 있는 항목만, 없으면 빈 배열):
-${typeLines}
+${typeLines(types)}
 
 규칙:
-- 대화에 없는 내용을 만들지 말 것.
-- rule-violation의 severity는 critical|high|medium|low 중 하나. ruleId는 대화에 명시된 경우에만.
-- 세션 상태(완료 여부)는 판단하지 말 것. 아래 증거는 참고용이다.
-
-증거:
-${evidence}
+${RULES}
 
 대화 기록:
-${clipTranscript(transcriptMd)}`;
+${clip(transcriptMd)}`;
+}
+
+/**
+ * 이전 요약·기존 항목에 새 대화만 더해 갱신한다.
+ * entries는 섹션별 LLM 항목 "전체 목록"을 돌려받는다(기존 항목 유지, 겹치면 합치거나 축약).
+ */
+export function buildIncrementalPrompt({ previousSummary, existingItems, newTranscript, types }) {
+  const existing = Object.entries(types).map(([key, def]) => {
+    const lines = existingItems[def.label] || [];
+    return lines.length ? `### ${key} (${def.label})\n${lines.join('\n')}` : null;
+  }).filter(Boolean).join('\n\n') || '(없음)';
+  return `다음은 Claude Code 세션 요약의 현재 상태와, 그 뒤에 새로 오간 대화다. 요약을 갱신해 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
+
+${FORMAT}
+
+타입:
+${typeLines(types)}
+
+규칙:
+${RULES}
+- summary는 이전 요약에 새 대화를 반영해 다시 쓴다.
+- entries는 타입별 항목 전체 목록이다. 기존 항목을 빼지 말 것. 같은 주제를 이어서 주고받아 겹치는 항목은 하나로 합치거나 축약해도 된다. 새 대화에서 타입에 해당하는 내용이 나오면 추가한다.
+- (source: manual) 항목은 사람이 직접 남긴 것이므로 entries에 넣지 말 것(그대로 보존된다).
+
+이전 요약:
+${previousSummary || '(없음)'}
+
+기존 항목:
+${existing}
+
+새 대화:
+${clip(newTranscript)}`;
 }
 
 /** @returns {{title:string, slug:string|null, summary:string, entries:Record<string, object[]>}|null} */
@@ -74,15 +111,43 @@ function runClaude(prompt, model) {
   });
 }
 
-function manualLines(body, label) {
+function sectionLines(body, heading) {
   const lines = body.split('\n');
-  const h = lines.findIndex(l => l.trim() === `## ${label}`);
+  const h = lines.findIndex(l => l.trim() === `## ${heading}`);
   if (h === -1) return [];
   const out = [];
-  for (let i = h + 1; i < lines.length && !lines[i].startsWith('## '); i++) {
-    if (lines[i].includes('(source: manual)')) out.push(lines[i]);
-  }
+  for (let i = h + 1; i < lines.length && !lines[i].startsWith('## '); i++) out.push(lines[i]);
   return out;
+}
+
+const manualLines = (body, label) => sectionLines(body, label).filter(l => l.includes('(source: manual)'));
+const llmLines = (body, label) => sectionLines(body, label).filter(l => l.startsWith('- ') && !l.includes('(source: manual)'));
+const previousSummary = body => sectionLines(body, '요약').join('\n').trim();
+
+function fileSize(file) {
+  try {
+    return fs.statSync(file).size;
+  } catch {
+    return 0;
+  }
+}
+
+/** 요약에 반영되지 않은 원문이 있는가. */
+export function hasPending(state) {
+  if (!state?.folder) return false;
+  return fileSize(transcriptFilePath(state)) > (state.summarizedMdBytes || 0);
+}
+
+function readRange(file, from, to) {
+  if (to <= from) return '';
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(to - from);
+    fs.readSync(fd, buf, 0, buf.length, from);
+    return buf.toString('utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function renderBody(parsed, oldBody, config, projectRoot) {
@@ -104,16 +169,32 @@ function renderBody(parsed, oldBody, config, projectRoot) {
   return body;
 }
 
-/** 세션 요약을 만들어 요약 문서 본문을 다시 쓴다. 상태(status)는 바꾸지 않는다. */
-export async function summarizeSession(sessionId) {
+/**
+ * 요약 문서를 갱신한다. 기본은 증분(마지막 반영 이후 원문만), full이면 원문 전체로 다시 쓴다.
+ * 상태(status)는 바꾸지 않는다. 새 원문이 없으면 LLM을 부르지 않고 true.
+ */
+export async function summarizeSession(sessionId, { full = false } = {}) {
   const first = loadState(sessionId);
   if (!first || !first.folder) return false;
   const config = loadConfig(first.projectRoot);
-  let transcript = '';
+  const transcriptFile = transcriptFilePath(first);
+  const upTo = fileSize(transcriptFile);
+  const from = full ? 0 : Math.min(first.summarizedMdBytes || 0, upTo);
+  if (!full && upTo <= from) return true;
+  let body = '';
   try {
-    transcript = fs.readFileSync(transcriptFilePath(first), 'utf8');
-  } catch { /* 빈 기록 */ }
-  const parsed = parseSummaryOutput(await runClaude(buildPrompt(transcript, first, config.types), config.summary.model));
+    body = parseDoc(fs.readFileSync(summaryPath(first), 'utf8')).body;
+  } catch { /* 문서 없음 */ }
+  const chunk = readRange(transcriptFile, from, upTo);
+  const prompt = full || from === 0
+    ? buildFullPrompt(chunk, config.types)
+    : buildIncrementalPrompt({
+      previousSummary: previousSummary(body),
+      existingItems: Object.fromEntries(Object.values(config.types).map(d => [d.label, llmLines(body, d.label)])),
+      newTranscript: chunk,
+      types: config.types,
+    });
+  const parsed = parseSummaryOutput(await runClaude(prompt, config.summary.model));
 
   return withLock(sessionId, async () => {
     let s = loadState(sessionId);
@@ -124,7 +205,7 @@ export async function summarizeSession(sessionId) {
       return false;
     }
     const oldBody = parseDoc(fs.readFileSync(summaryPath(s), 'utf8')).body;
-    Object.assign(s, { title: parsed.title, summary: 'done' });
+    Object.assign(s, { title: parsed.title, summary: 'done', summaryAt: nowLocal(), summarizedMdBytes: upTo });
     s = syncFolder(s); // 앱 제목이 없으면 요약 제목으로 이름이 바뀜
     fs.writeFileSync(summaryPath(s), stringifyDoc(stateToFrontmatter(s), renderBody(parsed, oldBody, config, s.projectRoot)));
     saveState(s);

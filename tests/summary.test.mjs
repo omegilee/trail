@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildPrompt, parseSummaryOutput, summarizeSession } from '../scripts/lib/summary.mjs';
+import { buildIncrementalPrompt, buildFullPrompt, parseSummaryOutput, summarizeSession, hasPending } from '../scripts/lib/summary.mjs';
 import { newState, saveState, loadState } from '../scripts/lib/state.mjs';
 import { ensureSessionFolder, summaryPath, transcriptFilePath } from '../scripts/lib/store.mjs';
 import { loadConfig, DEFAULT_TYPES } from '../scripts/lib/config.mjs';
@@ -20,6 +20,7 @@ beforeEach(() => {
   root = tmpDir();
   delete process.env.FAKE_CLAUDE_OUT;
   delete process.env.FAKE_CLAUDE_LOG;
+  delete process.env.FAKE_CLAUDE_STDIN;
 });
 
 function setup(yaml) {
@@ -53,13 +54,23 @@ test('parseSummaryOutput: 잘못된 slug는 버림, JSON 아니면 null', () => 
   assert.equal(parseSummaryOutput(JSON.stringify({ title: 1 })), null);
 });
 
-test('buildPrompt에 타입·증거가 들어가고 긴 transcript는 앞뒤만', () => {
-  const s = { ...newState({ sessionId: 's', projectRoot: '/p', projectDir: '/t', startedAt: 'x', transcriptPath: '' }), evidence: [{ id: 'E7', at: 'x', value: 'https://github.com/o/r/pull/3' }] };
-  const p = buildPrompt('앞'.repeat(10) + 'x'.repeat(100000) + '끝', s, DEFAULT_TYPES);
+test('buildFullPrompt에 타입 정의가 들어가고 긴 원문은 앞뒤만', () => {
+  const p = buildFullPrompt('앞'.repeat(10) + 'x'.repeat(100000) + '끝', DEFAULT_TYPES);
   assert.ok(p.length < 70000);
   assert.ok(p.includes('rule-violation') && p.includes('룰 위반'));
-  assert.ok(p.includes('pull/3'));
   assert.ok(p.includes('앞') && p.includes('끝'));
+});
+
+test('buildIncrementalPrompt: 이전 요약·기존 항목·새 원문만, 새 원문이 길면 앞뒤만', () => {
+  const p = buildIncrementalPrompt({
+    previousSummary: '이전 요약 문단', existingItems: { '결정 사항': ['- A안 (source: llm)'] },
+    newTranscript: '새시작' + 'y'.repeat(100000) + '새끝', types: DEFAULT_TYPES,
+  });
+  assert.ok(p.includes('이전 요약 문단'));
+  assert.ok(p.includes('- A안 (source: llm)'));
+  assert.ok(p.includes('새시작') && p.includes('새끝'));
+  assert.ok(p.length < 72000);
+  assert.ok(p.includes('기존 항목을 빼지 말 것'));
 });
 
 test('정상 출력 → 제목·섹션·slug 폴더명, manual 항목 보존, 미등록 룰 표시', async () => {
@@ -98,9 +109,68 @@ test('요약은 상태(status)를 바꾸지 않음', async () => {
   setup();
   process.env.FAKE_CLAUDE_OUT = JSON.stringify(OUT);
   await summarizeSession('a1b2c3d4-0000');
-  assert.equal(loadState('a1b2c3d4-0000').status, 'closed');
+  assert.equal(loadState('a1b2c3d4-0000').status, 'in-progress');
 });
 
 test('없는 세션 → false', async () => {
   assert.equal(await summarizeSession('nope'), false);
+});
+
+const OUT2 = {
+  title: '로그인 리다이렉트 수정', summary: '리다이렉트를 합치고 테스트를 추가했다.',
+  entries: { decision: [{ decision: 'A안', reason: '단순' }], 'follow-up': [{ task: '문서화' }] },
+};
+
+test('증분: 2회차에는 이전 요약과 새 원문만 보내고, 반영 위치를 원문 끝으로 옮김', async () => {
+  let s = setup();
+  process.env.FAKE_CLAUDE_OUT = JSON.stringify(OUT);
+  process.env.FAKE_CLAUDE_STDIN = path.join(root, 'stdin.log');
+  assert.equal(await summarizeSession('a1b2c3d4-0000'), true);
+  s = loadState('a1b2c3d4-0000');
+  assert.equal(s.summarizedMdBytes, fs.statSync(transcriptFilePath(s)).size);
+  assert.ok(s.summaryAt);
+  assert.equal(hasPending(s), false);
+
+  fs.appendFileSync(transcriptFilePath(s), '### 사용자 · 14:40\n\n테스트도 추가해\n');
+  assert.equal(hasPending(loadState('a1b2c3d4-0000')), true);
+  process.env.FAKE_CLAUDE_OUT = JSON.stringify(OUT2);
+  assert.equal(await summarizeSession('a1b2c3d4-0000'), true);
+  const second = fs.readFileSync(process.env.FAKE_CLAUDE_STDIN, 'utf8').split('=====CALL=====')[1];
+  assert.ok(second.includes('테스트도 추가해'));
+  assert.ok(!second.includes('로그인 고쳐줘'), '이미 반영된 원문은 보내지 않음');
+  assert.ok(second.includes('리다이렉트 경로를 하나로 합쳤다.'), '이전 요약 문단 포함');
+  assert.ok(second.includes('- A안 · 단순 (source: llm)'), '기존 LLM 항목 포함');
+  s = loadState('a1b2c3d4-0000');
+  assert.equal(hasPending(s), false);
+  const body = parseDoc(fs.readFileSync(summaryPath(s), 'utf8')).body;
+  assert.ok(body.includes('리다이렉트를 합치고 테스트를 추가했다.'));
+  assert.ok(body.includes('## 후속 작업\n\n- 문서화 (source: llm)'));
+  assert.ok(!body.includes('## 룰 위반'), '결과 목록에 없는 LLM 항목 섹션은 사라짐(LLM이 합치거나 축약)');
+});
+
+test('새 원문이 없으면 LLM을 부르지 않고 true', async () => {
+  setup();
+  process.env.FAKE_CLAUDE_OUT = JSON.stringify(OUT);
+  await summarizeSession('a1b2c3d4-0000');
+  process.env.FAKE_CLAUDE_LOG = path.join(root, 'claude.log');
+  assert.equal(await summarizeSession('a1b2c3d4-0000'), true);
+  assert.equal(fs.existsSync(process.env.FAKE_CLAUDE_LOG), false);
+});
+
+test('실패하면 summarizedMdBytes 유지, 요약: 실패, 다음에 같은 구간 포함', async () => {
+  setup();
+  process.env.FAKE_CLAUDE_OUT = 'nope';
+  assert.equal(await summarizeSession('a1b2c3d4-0000'), false);
+  const s = loadState('a1b2c3d4-0000');
+  assert.deepEqual([s.summary, s.summarizedMdBytes], ['failed', 0]);
+  assert.equal(hasPending(s), true);
+});
+
+test('full 모드는 이미 반영된 원문도 전부 보냄', async () => {
+  setup();
+  process.env.FAKE_CLAUDE_OUT = JSON.stringify(OUT);
+  await summarizeSession('a1b2c3d4-0000');
+  process.env.FAKE_CLAUDE_STDIN = path.join(root, 'stdin.log');
+  await summarizeSession('a1b2c3d4-0000', { full: true });
+  assert.ok(fs.readFileSync(process.env.FAKE_CLAUDE_STDIN, 'utf8').includes('로그인 고쳐줘'));
 });
