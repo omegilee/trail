@@ -82,7 +82,7 @@ test('정상 출력 → 제목·섹션·slug 폴더명, manual 항목 보존, �
   assert.equal(await summarizeSession('a1b2c3d4-0000'), true);
   s = loadState('a1b2c3d4-0000');
   assert.equal(s.summary, 'done');
-  assert.equal(path.basename(s.folder), '로그인 리다이렉트 수정_a1b2c3d4', '세션 제목이 없으면 요약 제목으로 이름을 정함');
+  assert.equal(path.basename(s.folder), '2026-11-10_1430_로그인 리다이렉트 수정_a1b2c3d4', '세션 제목이 없으면 요약 제목으로 이름을 정함');
   const doc = parseDoc(fs.readFileSync(summaryPath(s), 'utf8'));
   assert.equal(doc.data.요약, '완료');
   assert.ok(doc.body.includes('# 로그인 리다이렉트 수정\n'));

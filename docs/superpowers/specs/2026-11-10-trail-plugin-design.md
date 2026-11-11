@@ -98,12 +98,12 @@ rules:
 ├── in-progress/      # 진행중
 ├── done/             # 완료
 └── closed/           # 종료
-    └── 로그인 수정_a1b2c3d4/
-        ├── 로그인 수정_a1b2c3d4.md       # 이 문서에서 "summary.md"라고 부르는 요약 문서
-        └── 로그인 수정_a1b2c3d4_원문.md  # 이 문서에서 "transcript.md"라고 부르는 원문 문서
+    └── 2026-11-10_1430_로그인 수정_a1b2c3d4/
+        ├── summary_a1b2c3d4.md       # 이 문서에서 "summary.md"라고 부르는 요약 문서
+        └── conversation_a1b2c3d4.md  # 이 문서에서 "transcript.md"라고 부르는 원문 문서
 ```
 
-- 세션 폴더·문서 이름: `{세션 제목}_{session_id 앞 8자리}`. 세션 제목 우선순위는 앱 제목(transcript의 custom-title) > 자동 제목(ai-title) > 요약 제목 > `제목 없음`이고, 바뀌면 폴더·문서 이름을 따라 바꾼다(2026-11-10 변경, 이전: 날짜_시각_ID_slug).
+- 세션 폴더 이름: `{YYYY-MM-DD}_{HHmm}_{세션 제목}_{session_id 앞 8자리}`. 일시는 세션 시작 로컬 시간이라 이름순 정렬이 곧 날짜순이다(2026-11-11 변경, 이전: `{세션 제목}_{ID}`, 그 전: 날짜_시각_ID_slug). 세션 제목 우선순위는 앱 제목(transcript의 custom-title) > 자동 제목(ai-title) > 요약 제목 > `제목 없음`이고, 바뀌면 폴더 이름을 따라 바꾼다. 안의 문서는 `summary_<ID 8자리>.md`·`conversation_<ID 8자리>.md`.
 - 상태가 바뀌면 세션 폴더를 해당 상태 폴더로 옮긴다(rename 한 번).
 
 ### `summary.md`

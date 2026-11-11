@@ -65,7 +65,7 @@ function scan(file) {
  * 저장 경로(storage·project 설정)가 바뀐 세션을 새 위치로 옮긴다.
  * 예전 폴더에 접근할 수 있으면 폴더째 옮기고, 없거나 접근할 수 없으면(권한·삭제) 대화 원본으로 다시 만들도록 초기화한다.
  */
-/** 새 위치에 이 세션의 폴더(`<상태>/<제목>_<ID 8자리>`)가 이미 있으면 그 상대 경로. */
+/** 새 위치에 이 세션의 폴더(`<상태>/<일시>_<제목>_<ID 8자리>`, 예전 `<제목>_<ID 8자리>` 포함)가 이미 있으면 그 상대 경로. */
 function findExistingFolder(dir, sessionId) {
   const suffix = `_${sessionId.slice(0, 8)}`;
   for (const status of ['in-progress', 'planned', 'dropped', 'done', 'closed']) {

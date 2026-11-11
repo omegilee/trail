@@ -64,7 +64,7 @@ test('startup만으로는 파일을 만들지 않고, 첫 응답 완료 때 in-p
   assert.equal(fs.existsSync(path.join(e.home, 'trail')), false, '시작만으로는 파일 없음');
   run('stop', base(repo), e);
   const dir = onlySession(e, repo, 'in-progress');
-  assert.equal(path.basename(dir), '제목 없음_a1b2c3d4');
+  assert.match(path.basename(dir), /^\d{4}-\d{2}-\d{2}_\d{4}_제목 없음_a1b2c3d4$/);
   assert.deepEqual([fm(dir).상태, fm(dir).판정], ['진행중', '기본']);
   assert.ok(fs.existsSync(raw(dir)));
   assert.ok(fs.readFileSync(path.join(projectDir(e, repo), 'INDEX.md'), 'utf8').includes('제목 없음_a1b2c3d4'));
@@ -166,14 +166,14 @@ test('CLAUDE_ENV_FILE에 데이터 폴더·세션 ID·전역 설정을 내보냄
   assert.ok(text.includes("export TRAIL_OPT_SUMMARY_MODEL='claude-sonnet-5-5'"));
 });
 
-test('세션 제목이 생기면 폴더·파일 이름이 제목_세션ID로 바뀜', () => {
+test('세션 제목이 생기면 폴더 이름이 일시_제목_세션ID로 바뀜', () => {
   const e = env(); const repo = repoWithConfig();
   const t = copyFixture(e);
   run('session-start', { ...base(repo, ID, t), source: 'startup' }, e);
   fs.appendFileSync(t, '\n' + JSON.stringify({ type: 'custom-title', customTitle: '내용 확인', sessionId: ID }) + '\n');
   run('stop', base(repo, ID, t), e);
   const dir = onlySession(e, repo, 'in-progress');
-  assert.equal(path.basename(dir), '내용 확인_a1b2c3d4');
+  assert.match(path.basename(dir), /^\d{4}-\d{2}-\d{2}_\d{4}_내용 확인_a1b2c3d4$/);
   assert.ok(fs.readFileSync(raw(dir), 'utf8').includes('로그인 버그'));
 });
 

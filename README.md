@@ -18,7 +18,7 @@ claude --plugin-dir /path/to/trail
 ~/trail/<project>/
 ├── INDEX.md                 # 진행중·계획 세션, 최근 활동순
 ├── planned/ in-progress/ dropped/ done/
-│   └── 로그인 수정_a1b2c3d4/   # <세션 제목>_<세션ID 앞 8자리>
+│   └── 2026-11-10_1430_로그인 수정_a1b2c3d4/   # <시작 일시>_<세션 제목>_<세션ID 앞 8자리>
 │       ├── summary_a1b2c3d4.md       # 상태·판정·요약시각(한글 속성) + 요약 + 섹션 항목
 │       └── conversation_a1b2c3d4.md  # 대화 원문
 ```

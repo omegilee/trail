@@ -11,16 +11,23 @@ function safeTitle(t) {
   return [...clean].slice(0, MAX_TITLE).join('').trim();
 }
 
+/** 시작 일시(`YYYY-MM-DDTHH:mm…`)를 `YYYY-MM-DD_HHmm`으로. 형식이 다르면 빈 문자열. */
+function datePrefix(startedAt) {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(String(startedAt || ''));
+  return m ? `${m[1]}_${m[2]}${m[3]}` : '';
+}
+
 /**
- * 세션 폴더·파일 이름: `<세션 제목>_<세션ID 앞 8자리>`.
+ * 세션 폴더 이름: `<시작 일시 YYYY-MM-DD_HHmm>_<세션 제목>_<세션ID 앞 8자리>`.
+ * 시작 일시를 앞에 둬서 탐색기(Obsidian 등)의 이름순 정렬이 곧 날짜순이 된다.
  * 제목은 사이드바와 같은 앱 제목(custom-title) > 자동 제목(ai-title) > 요약 제목 > "제목 없음".
  */
 export function displayName(state) {
   const title = safeTitle(state.customTitle) || safeTitle(state.aiTitle) || safeTitle(state.title) || '제목 없음';
-  return `${title}_${state.sessionId.slice(0, 8)}`;
+  return [datePrefix(state.startedAt), title, state.sessionId.slice(0, 8)].filter(Boolean).join('_');
 }
 
-// 폴더 이름이 이미 `<세션 제목>_<ID>`이므로 안의 문서는 짧은 고정 이름을 쓴다.
+// 폴더 이름이 이미 `<일시>_<세션 제목>_<ID>`이므로 안의 문서는 짧은 고정 이름을 쓴다.
 const TRANSCRIPT_HEADER = '# 대화\n\n';
 const hash = sessionId => sessionId.slice(0, 8);
 export const summaryFileName = sessionId => `summary_${hash(sessionId)}.md`;
@@ -79,7 +86,7 @@ export function transcriptFilePath(state) {
   return path.join(state.projectDir, state.folder, transcriptFileName(state.sessionId));
 }
 
-/** 세션 폴더가 없으면 `<상태>/<제목_ID>/`에 요약·원문 문서를 만든다. */
+/** 세션 폴더가 없으면 `<상태>/<일시_제목_ID>/`에 요약·원문 문서를 만든다. */
 export function ensureSessionFolder(state, config) {
   const s = { ...state };
   if (s.folder && fs.existsSync(path.join(s.projectDir, s.folder))) {

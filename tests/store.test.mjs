@@ -10,27 +10,38 @@ import { tmpDir } from './helpers.mjs';
 
 const mk = dir => newState({ sessionId: 'a1b2c3d4-9999', projectRoot: '/p', projectDir: dir, startedAt: '2026-11-10T14:30:00', transcriptPath: '' });
 
-test('displayName: 앱 제목 > 자동 제목 > 요약 제목 > 제목 없음, 뒤에 세션ID 8자리', () => {
+test('displayName: 시작 일시_제목_세션ID 8자리, 제목은 앱 제목 > 자동 제목 > 요약 제목 > 제목 없음', () => {
   const s = mk('/t');
-  assert.equal(displayName(s), '제목 없음_a1b2c3d4');
-  assert.equal(displayName({ ...s, title: '요약 제목' }), '요약 제목_a1b2c3d4');
-  assert.equal(displayName({ ...s, title: '요약 제목', aiTitle: '자동 제목' }), '자동 제목_a1b2c3d4');
-  assert.equal(displayName({ ...s, aiTitle: '자동 제목', customTitle: '내용 확인' }), '내용 확인_a1b2c3d4');
+  assert.equal(displayName(s), '2026-11-10_1430_제목 없음_a1b2c3d4');
+  assert.equal(displayName({ ...s, title: '요약 제목' }), '2026-11-10_1430_요약 제목_a1b2c3d4');
+  assert.equal(displayName({ ...s, title: '요약 제목', aiTitle: '자동 제목' }), '2026-11-10_1430_자동 제목_a1b2c3d4');
+  assert.equal(displayName({ ...s, aiTitle: '자동 제목', customTitle: '내용 확인' }), '2026-11-10_1430_내용 확인_a1b2c3d4');
+  assert.equal(displayName({ ...s, startedAt: '' }), '제목 없음_a1b2c3d4', '시작 일시를 모르면 앞부분 생략');
+});
+
+test('displayName: 이름순 정렬이 시작 일시순', () => {
+  const s = mk('/t');
+  const names = [
+    { ...s, startedAt: '2026-11-11T09:05:00', customTitle: '가' },
+    { ...s, startedAt: '2026-11-10T23:59:00', customTitle: '하' },
+    { ...s, startedAt: '2026-11-10T14:30:00', customTitle: '나' },
+  ].map(displayName);
+  assert.deepEqual([...names].sort(), [names[2], names[1], names[0]]);
 });
 
 test('displayName: 파일 이름에 못 쓰는 문자 제거, 60자 제한', () => {
   const s = mk('/t');
-  assert.equal(displayName({ ...s, customTitle: 'a/b: c*?"<>|d  e' }), 'a b c d e_a1b2c3d4');
-  assert.equal(displayName({ ...s, customTitle: '..숨김' }), '숨김_a1b2c3d4');
-  assert.equal(displayName({ ...s, customTitle: '가'.repeat(100) }), '가'.repeat(60) + '_a1b2c3d4');
+  assert.equal(displayName({ ...s, customTitle: 'a/b: c*?"<>|d  e' }), '2026-11-10_1430_a b c d e_a1b2c3d4');
+  assert.equal(displayName({ ...s, customTitle: '..숨김' }), '2026-11-10_1430_숨김_a1b2c3d4');
+  assert.equal(displayName({ ...s, customTitle: '가'.repeat(100) }), '2026-11-10_1430_' + '가'.repeat(60) + '_a1b2c3d4');
 });
 
 test('ensureSessionFolder가 상태 폴더에 summary·transcript 생성, 빈 섹션 없음', () => {
   const dir = tmpDir();
   const s = ensureSessionFolder(mk(dir), loadConfig(tmpDir()));
-  assert.equal(s.folder, 'in-progress/제목 없음_a1b2c3d4');
-  assert.equal(summaryPath(s), path.join(dir, 'in-progress/제목 없음_a1b2c3d4/summary_a1b2c3d4.md'));
-  assert.equal(transcriptFilePath(s), path.join(dir, 'in-progress/제목 없음_a1b2c3d4/conversation_a1b2c3d4.md'));
+  assert.equal(s.folder, 'in-progress/2026-11-10_1430_제목 없음_a1b2c3d4');
+  assert.equal(summaryPath(s), path.join(dir, 'in-progress/2026-11-10_1430_제목 없음_a1b2c3d4/summary_a1b2c3d4.md'));
+  assert.equal(transcriptFilePath(s), path.join(dir, 'in-progress/2026-11-10_1430_제목 없음_a1b2c3d4/conversation_a1b2c3d4.md'));
   const summary = fs.readFileSync(summaryPath(s), 'utf8');
   assert.ok(summary.includes('# (요약 전)'));
   for (const h of ['## 요약', '## 룰 위반', '## 개선 내용', '## 결정 사항', '## 후속 작업']) assert.ok(!summary.includes(h), h);
@@ -43,10 +54,10 @@ test('상태 변경 시 폴더 이동, 파일 유지', () => {
   let s = ensureSessionFolder(mk(dir), loadConfig(tmpDir()));
   fs.appendFileSync(transcriptFilePath(s), 'hello');
   s = syncFolder({ ...s, status: 'done', customTitle: '로그인 수정' });
-  assert.equal(s.folder, 'done/로그인 수정_a1b2c3d4');
+  assert.equal(s.folder, 'done/2026-11-10_1430_로그인 수정_a1b2c3d4');
   assert.ok(fs.readFileSync(path.join(dir, s.folder, 'conversation_a1b2c3d4.md'), 'utf8').endsWith('hello'));
   assert.ok(fs.existsSync(path.join(dir, s.folder, 'summary_a1b2c3d4.md')));
-  assert.equal(fs.existsSync(path.join(dir, 'in-progress/제목 없음_a1b2c3d4')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'in-progress/2026-11-10_1430_제목 없음_a1b2c3d4')), false);
 });
 
 test('frontmatter 갱신이 본문을 보존', () => {
@@ -83,7 +94,7 @@ test('v1 closed 폴더 세션이 dropped 폴더로 옮겨짐', () => {
   fs.mkdirSync(old, { recursive: true });
   fs.writeFileSync(path.join(old, '제목 없음_a1b2c3d4.md'), '---\na: 1\n---\n본문');
   const s = syncFolder({ ...mk(dir), status: 'dropped', folder: 'closed/제목 없음_a1b2c3d4' });
-  assert.equal(s.folder, 'dropped/제목 없음_a1b2c3d4');
+  assert.equal(s.folder, 'dropped/2026-11-10_1430_제목 없음_a1b2c3d4');
   assert.ok(fs.existsSync(summaryPath(s)));
 });
 
@@ -98,7 +109,7 @@ test('예전 이름(summary.md·transcript.md·날짜 폴더)은 새 이름으�
   fs.writeFileSync(path.join(old, 'summary.md'), '---\na: 1\n---\n본문');
   fs.writeFileSync(path.join(old, 'transcript.md'), '원문');
   const s = syncFolder({ ...mk(dir), status: 'dropped', folder: 'closed/2026-11-10_1430_a1b2c3d4', aiTitle: '자동 제목' });
-  assert.equal(s.folder, 'dropped/자동 제목_a1b2c3d4');
+  assert.equal(s.folder, 'dropped/2026-11-10_1430_자동 제목_a1b2c3d4');
   assert.ok(fs.readFileSync(summaryPath(s), 'utf8').endsWith('본문'));
   assert.equal(fs.readFileSync(transcriptFilePath(s), 'utf8'), '원문');
 });
