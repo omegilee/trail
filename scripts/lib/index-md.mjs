@@ -25,7 +25,7 @@ export function writeIndex(projectDir, states) {
     md += '| 상태 | 마지막 활동 | 세션 | 판정 |\n|---|---|---|---|\n';
     for (const s of live) {
       const name = path.basename(s.folder);
-      const link = `[${name}](${s.folder.split(path.sep).join('/')}/${name}.md)`;
+      const link = `[${name}](${s.folder.split(path.sep).join('/')}/요약.md)`;
       md += `| ${STATUS_LABEL[s.status]} | ${time(s.lastActivity)} | ${link} | ${cell(judged(s))} |\n`;
     }
   }

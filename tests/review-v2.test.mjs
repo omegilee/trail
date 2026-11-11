@@ -203,5 +203,5 @@ test('[M3→I] 원문 문서를 새로 만들면 반영 위치를 머리글로 �
   saveState({ ...loadState(ID), summarizedMdBytes: 9999 });
   fs.rmSync(path.join(s.projectDir, s.folder), { recursive: true });
   const again = ensureSessionFolder(loadState(ID), loadConfig(proj));
-  assert.equal(again.summarizedMdBytes, Buffer.byteLength('# 대화내용\n\n'));
+  assert.equal(again.summarizedMdBytes, Buffer.byteLength('# 대화\n\n'));
 });

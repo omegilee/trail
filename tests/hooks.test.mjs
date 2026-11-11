@@ -53,8 +53,8 @@ function onlySession(e, repo, status) {
   assert.equal(names.length, 1, `${status}: ${names}`);
   return path.join(dir, names[0]);
 }
-const sum = dir => path.join(dir, `${path.basename(dir)}.md`);
-const raw = dir => path.join(dir, '대화내용.md');
+const sum = dir => path.join(dir, '요약.md');
+const raw = dir => path.join(dir, '대화.md');
 const fm = dir => parseDoc(fs.readFileSync(sum(dir), 'utf8')).data;
 const copyFixture = e => { const t = path.join(e.home, 't.jsonl'); fs.copyFileSync(fixture, t); return t; };
 
@@ -288,7 +288,7 @@ test('예전 원문 이름(…_원문.md)이 있는 세션에 대화가 이어�
   fs.appendFileSync(t, '\n' + JSON.stringify({ type: 'user', timestamp: '2026-11-10T05:40:00Z', message: { role: 'user', content: '이어진 질문' } }) + '\n');
   run('stop', base(repo, ID, t), e);
   const files = fs.readdirSync(dir).sort();
-  assert.deepEqual(files, [`${path.basename(dir)}.md`, '대화내용.md'].sort());
+  assert.deepEqual(files, ['대화.md', '요약.md']);
   const text = fs.readFileSync(raw(dir), 'utf8');
   assert.ok(text.startsWith('# 대화'));
   assert.ok(text.includes('로그인 버그') && text.includes('이어진 질문'));
