@@ -10,31 +10,28 @@ function st(dir, id, patch) {
   return { ...newState({ sessionId: id, projectRoot: '/p', projectDir: dir, startedAt: '2026-11-10T14:30:00', transcriptPath: '' }), ...patch };
 }
 
-test('INDEX는 planned·in-progress만, 같은 브랜치끼리 묶음', () => {
+test('INDEX: 계획·진행중만, 마지막활동 내림차순, 판정 열', () => {
   const dir = tmpDir();
   writeIndex(dir, [
-    st(dir, 'aaaaaaaa-1', { status: 'in-progress', stage: 'pr-open', folder: 'in-progress/f1', work: [{ branch: 'fix/1', pr: 34 }], lastActivity: '2026-11-10T15:40:00' }),
-    st(dir, 'bbbbbbbb-1', { status: 'in-progress', stage: 'committed', folder: 'in-progress/f2', work: [{ branch: 'fix/1' }] }),
-    st(dir, 'cccccccc-1', { status: 'planned', stage: 'issue', folder: 'planned/f3', work: [{ issue: 3 }] }),
-    st(dir, 'dddddddd-1', { status: 'done', folder: 'done/f4', work: [{ branch: 'x' }] }),
+    st(dir, 'aaaaaaaa-1', { status: 'in-progress', folder: 'in-progress/f1', lastActivity: '2026-11-10T15:40:00' }),
+    st(dir, 'bbbbbbbb-1', { status: 'planned', folder: 'planned/f2', lastActivity: '2026-11-11T09:00:00', statusSource: 'manual', statusBy: 'pr-watch', statusReason: '리뷰 대기' }),
+    st(dir, 'cccccccc-1', { status: 'done', folder: 'done/f3' }),
+    st(dir, 'dddddddd-1', { status: 'dropped', folder: 'dropped/f4' }),
     st('/other', 'eeeeeeee-1', { status: 'planned', folder: 'planned/f5' }),
   ]);
   const md = fs.readFileSync(path.join(dir, 'INDEX.md'), 'utf8');
   assert.ok(md.startsWith(`# Trail — ${path.basename(dir)}`));
-  assert.equal((md.match(/^## fix\/1$/mg) || []).length, 1);
-  assert.ok(md.includes('## (브랜치 없음)'));
-  assert.ok(md.includes('| 진행중 | pr-open | #34 | 2026-11-10 15:40 | [f1](in-progress/f1/f1.md) |'));
-  assert.ok(md.includes('[f3](planned/f3/f3.md)'));
-  assert.ok(!md.includes('f4'));
-  assert.ok(!md.includes('f5'));
+  assert.ok(md.includes('| 상태 | 마지막 활동 | 세션 | 판정 |'));
+  const f2 = md.indexOf('[f2](planned/f2/f2.md)');
+  const f1 = md.indexOf('[f1](in-progress/f1/f1.md)');
+  assert.ok(f2 > 0 && f1 > f2, '최근 활동이 위');
+  assert.ok(md.includes('| 계획 | 2026-11-11 09:00 | [f2](planned/f2/f2.md) | pr-watch: 리뷰 대기 |'));
+  assert.ok(md.includes('| 진행중 | 2026-11-10 15:40 | [f1](in-progress/f1/f1.md) | 기본 |'));
+  for (const x of ['f3', 'f4', 'f5']) assert.ok(!md.includes(x), x);
 });
 
-test('INDEX 비고: 수동·새 증거·확인 불가·미커밋', () => {
+test('INDEX: 세션이 없으면 안내 문구', () => {
   const dir = tmpDir();
-  writeIndex(dir, [st(dir, 'aaaaaaaa-1', {
-    status: 'in-progress', folder: 'in-progress/f1', statusSource: 'manual', statusReason: '리뷰 대기',
-    newEvidenceAfterManual: true, uncommitted: 2, work: [{ branch: 'b', pr: 5, prState: 'open', lookup: 'unknown' }],
-  })]);
-  const md = fs.readFileSync(path.join(dir, 'INDEX.md'), 'utf8');
-  assert.ok(md.includes('(수동) 리뷰 대기, 수동 지정 이후 새 증거 있음, 확인 불가, 커밋하지 않은 변경 2개 |'));
+  writeIndex(dir, []);
+  assert.ok(fs.readFileSync(path.join(dir, 'INDEX.md'), 'utf8').includes('진행중이거나 계획된 세션이 없습니다.'));
 });
