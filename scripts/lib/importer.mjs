@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadConfig } from './config.mjs';
-import { findProjectRoot, claimProjectDir } from './project.mjs';
+import { findProjectRoot, claimProjectDir, projectOwner } from './project.mjs';
 import { newState, loadState, withLock } from './state.mjs';
 import { projectDirFor, persist } from './session.mjs';
 import { captureTranscript } from './capture.mjs';
@@ -72,7 +72,7 @@ function relocate(s, wantDir) {
   const to = s.folder ? path.join(wantDir, s.folder) : null;
   try {
     if (!from || !fs.existsSync(from) || fs.existsSync(to)) throw new Error('not movable');
-    claimProjectDir(wantDir, s.projectRoot);
+    claimProjectDir(wantDir, projectOwner(s.projectRoot));
     fs.mkdirSync(path.dirname(to), { recursive: true });
     try {
       fs.renameSync(from, to);

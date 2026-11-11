@@ -172,3 +172,21 @@ test('[실사용] 저장 경로가 바뀐 세션은 동기화 때 새 경로로 
   assert.ok(fs.readFileSync(summaryPath(loadState('mmmmmmmm-1111')), 'utf8').includes('직접 남긴 메모'), '옮긴 폴더의 내용 유지');
   assert.equal(fs.existsSync(path.join(oldDir, m.folder)), false, '예전 폴더는 옮겨짐');
 });
+
+test('[Inbox] 동기화는 분류할 수 없는 세션을 Inbox로 가져오고, 예전 폴더 이름 프로젝트에 있던 세션도 Inbox로 옮김', async () => {
+  const loose = tmpDir('loose-');
+  writeTranscript(loose, 'oooooooo-1111');
+  writeTranscript(repo, 'pppppppp-1111');
+  const r = await main(['sync', '--all', '--no-summary'], repo);
+  assert.equal(r.code, 0, r.out);
+  const s = loadState('oooooooo-1111');
+  assert.ok(s.projectDir.endsWith(`${path.sep}Inbox`), s.projectDir);
+  // v1 시절처럼 폴더 이름 프로젝트에 기록된 경우
+  const { saveState } = await import('../scripts/lib/state.mjs');
+  const old = path.join(path.dirname(s.projectDir), path.basename(loose));
+  fs.mkdirSync(old, { recursive: true });
+  fs.renameSync(path.join(s.projectDir, s.folder), path.join(old, path.basename(s.folder)));
+  saveState({ ...s, projectDir: old, folder: path.basename(s.folder) });
+  await main(['sync', '--all', '--no-summary'], repo);
+  assert.ok(loadState('oooooooo-1111').projectDir.endsWith(`${path.sep}Inbox`));
+});

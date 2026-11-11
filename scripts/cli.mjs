@@ -5,7 +5,7 @@ import { loadConfig } from './lib/config.mjs';
 import { findProjectRoot, resolveProjectDir } from './lib/project.mjs';
 import { listStates, loadState, withLock } from './lib/state.mjs';
 import { parseStatus, setStatus } from './lib/status.mjs';
-import { persist, refreshIndex } from './lib/session.mjs';
+import { persist, refreshIndex, projectDirFor } from './lib/session.mjs';
 import { summaryPath } from './lib/store.mjs';
 import { formatEntry, validateRuleId, appendEntry } from './lib/entries.mjs';
 import { summarizeSession, hasPending } from './lib/summary.mjs';
@@ -41,7 +41,7 @@ function context(cwd) {
   const projectRoot = findProjectRoot(cwd);
   const config = loadConfig(projectRoot);
   // 위치만 계산하고 폴더는 만들지 않는다(기록이 생길 때 만들어짐).
-  const projectDir = resolveProjectDir(config.storage, config.project || path.basename(projectRoot), projectRoot, { claim: false });
+  const projectDir = projectDirFor(projectRoot, config);
   return { projectRoot, config, projectDir };
 }
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseDoc, stringifyDoc } from './frontmatter.mjs';
-import { claimProjectDir } from './project.mjs';
+import { claimProjectDir, projectOwner } from './project.mjs';
 
 const MAX_TITLE = 60;
 
@@ -75,7 +75,7 @@ export function ensureSessionFolder(state, config) {
   if (s.folder && fs.existsSync(path.join(s.projectDir, s.folder))) return s;
   if (s.folder) s.folder = null; // 기록이 지워졌으면 현재 상태·제목으로 다시 만든다
   s.folder = path.join(s.status, displayName(s));
-  claimProjectDir(s.projectDir, s.projectRoot);
+  claimProjectDir(s.projectDir, projectOwner(s.projectRoot));
   fs.mkdirSync(path.join(s.projectDir, s.folder), { recursive: true });
   if (!fs.existsSync(summaryPath(s))) fs.writeFileSync(summaryPath(s), stringifyDoc(stateToFrontmatter(s), summarySkeleton(config.types)));
   if (!fs.existsSync(transcriptFilePath(s))) {

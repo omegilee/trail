@@ -204,11 +204,41 @@ test('깨진 stdin이어도 exit 0', () => {
   for (const h of ['session-start', 'prompt', 'stop', 'session-end']) run(h, '{not json', e);
 });
 
-test('git 저장소가 아닌 cwd에서도 동작', () => {
+test('프로젝트로 분류할 수 없는 cwd(git 아님, trail.yaml 없음)는 Inbox에 모임', () => {
+  const e = env();
+  const d1 = tmpDir(); const d2 = tmpDir();
+  for (const [d, id] of [[d1, 'aaaaaaaa-1'], [d2, 'bbbbbbbb-1']]) {
+    run('session-start', { ...base(d, id), source: 'startup' }, e);
+    run('session-end', { ...base(d, id), reason: 'other' }, e);
+  }
+  const inbox = path.join(e.home, 'trail', 'Inbox');
+  assert.deepEqual(fs.readdirSync(path.join(inbox, 'in-progress')).map(n => n.slice(-8)).sort(), ['aaaaaaaa', 'bbbbbbbb']);
+  assert.equal(fs.readFileSync(path.join(inbox, '.trail-project'), 'utf8').trim(), 'inbox');
+  assert.ok(fs.readFileSync(path.join(inbox, 'INDEX.md'), 'utf8').startsWith('# Trail — Inbox'));
+  assert.equal(fs.existsSync(path.join(e.home, 'trail', path.basename(d1))), false);
+});
+
+test('git이 아니어도 .claude/trail.yaml이 있으면 독립 프로젝트', () => {
   const e = env(); const d = tmpDir();
+  writeFile(path.join(d, '.claude/trail.yaml'), 'summary:\n  mode: manual\n');
   run('session-start', { ...base(d), source: 'startup' }, e);
   run('session-end', { ...base(d), reason: 'other' }, e);
   onlySession(e, d, 'in-progress');
+  assert.equal(fs.existsSync(path.join(e.home, 'trail', 'Inbox')), false);
+});
+
+test('Inbox라는 이름의 git 저장소는 Inbox와 섞이지 않음', () => {
+  const e = env();
+  run('session-start', { ...base(tmpDir(), 'aaaaaaaa-1'), source: 'startup' }, e);
+  run('stop', base(tmpDir(), 'aaaaaaaa-1'), e);
+  const repo = path.join(tmpDir(), 'Inbox');
+  fs.mkdirSync(repo);
+  makeGitRepo(repo);
+  run('session-start', { ...base(repo, 'cccccccc-1'), source: 'startup' }, e);
+  run('stop', base(repo, 'cccccccc-1'), e);
+  const dirs = fs.readdirSync(path.join(e.home, 'trail')).sort();
+  assert.equal(dirs.length, 2);
+  assert.ok(dirs[0] === 'Inbox' && /^Inbox-[0-9a-f]{4}$/.test(dirs[1]), dirs.join(','));
 });
 
 test('새 세션의 원문 머리글만으로는 밀린 요약으로 보지 않음', async () => {
