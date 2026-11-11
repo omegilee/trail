@@ -20,9 +20,10 @@ export function displayName(state) {
   return `${title}_${state.sessionId.slice(0, 8)}`;
 }
 
-const TRANSCRIPT_HEADER = '# 대화 원문\n\n';
+const TRANSCRIPT_HEADER = '# 대화내용\n\n';
 const summaryName = base => `${base}.md`;
-const transcriptName = base => `${base}_원문.md`;
+const TRANSCRIPT_FILE = '대화내용.md';
+const legacyTranscriptNames = base => [`${base}_원문.md`, 'transcript.md'];
 
 /**
  * 요약 전 본문. 섹션은 항목이 생길 때만 만든다(/trail:note나 요약 단계에서 appendEntry가 생성).
@@ -64,15 +65,19 @@ export function summaryPath(state) {
   return path.join(state.projectDir, state.folder, summaryName(path.basename(state.folder)));
 }
 
-/** 대화 원문 경로: `<폴더>/<폴더 이름>_원문.md` */
+/** 대화 원문 경로: `<폴더>/대화내용.md` (제목을 붙이지 않음) */
 export function transcriptFilePath(state) {
-  return path.join(state.projectDir, state.folder, transcriptName(path.basename(state.folder)));
+  return path.join(state.projectDir, state.folder, TRANSCRIPT_FILE);
 }
 
 /** 세션 폴더가 없으면 `<상태>/<제목_ID>/`에 요약·원문 문서를 만든다. */
 export function ensureSessionFolder(state, config) {
   const s = { ...state };
-  if (s.folder && fs.existsSync(path.join(s.projectDir, s.folder))) return s;
+  if (s.folder && fs.existsSync(path.join(s.projectDir, s.folder))) {
+    // 예전 원문 이름이면 덧붙이기 전에 대화내용.md로 바꾼다(두 파일로 갈라지지 않게).
+    renameIfPresent(path.join(s.projectDir, s.folder), legacyTranscriptNames(path.basename(s.folder)), TRANSCRIPT_FILE);
+    return s;
+  }
   if (s.folder) s.folder = null; // 기록이 지워졌으면 현재 상태·제목으로 다시 만든다
   s.folder = path.join(s.status, displayName(s));
   claimProjectDir(s.projectDir, projectOwner(s.projectRoot));
@@ -103,7 +108,12 @@ function renameIfPresent(dir, names, to) {
 export function syncFolder(state) {
   const s = { ...state };
   const want = path.join(s.status, displayName(s));
-  if (s.folder === want) return s;
+  if (s.folder === want) {
+    // 폴더는 그대로여도 예전 원문 이름(<제목>_<ID>_원문.md)이면 대화내용.md로 바꾼다.
+    const dir = path.join(s.projectDir, s.folder);
+    if (fs.existsSync(dir)) renameIfPresent(dir, legacyTranscriptNames(path.basename(s.folder)), TRANSCRIPT_FILE);
+    return s;
+  }
   const from = s.folder ? path.join(s.projectDir, s.folder) : null;
   const to = path.join(s.projectDir, want);
   if (from && fs.existsSync(from) && !fs.existsSync(to)) {
@@ -112,7 +122,7 @@ export function syncFolder(state) {
     fs.renameSync(from, to);
     const base = path.basename(want);
     renameIfPresent(to, [summaryName(oldBase), 'summary.md'], summaryName(base));
-    renameIfPresent(to, [transcriptName(oldBase), 'transcript.md'], transcriptName(base));
+    renameIfPresent(to, legacyTranscriptNames(oldBase), TRANSCRIPT_FILE);
     s.folder = want;
   } else if (!from || !fs.existsSync(from)) {
     s.folder = want;

@@ -54,7 +54,7 @@ function onlySession(e, repo, status) {
   return path.join(dir, names[0]);
 }
 const sum = dir => path.join(dir, `${path.basename(dir)}.md`);
-const raw = dir => path.join(dir, `${path.basename(dir)}_원문.md`);
+const raw = dir => path.join(dir, '대화내용.md');
 const fm = dir => parseDoc(fs.readFileSync(sum(dir), 'utf8')).data;
 const copyFixture = e => { const t = path.join(e.home, 't.jsonl'); fs.copyFileSync(fixture, t); return t; };
 
@@ -276,4 +276,20 @@ test('대화 없이 메타 줄만 있는 원본도 파일을 만들지 않음', 
   run('session-start', { ...base(repo, ID, t), source: 'startup' }, e);
   run('stop', base(repo, ID, t), e);
   assert.equal(fs.existsSync(path.join(e.home, 'trail')), false);
+});
+
+test('예전 원문 이름(…_원문.md)이 있는 세션에 대화가 이어지면 한 파일로 합쳐짐', () => {
+  const e = env(); const repo = repoWithConfig();
+  const t = copyFixture(e);
+  run('session-start', { ...base(repo, ID, t), source: 'startup' }, e);
+  run('stop', base(repo, ID, t), e);
+  const dir = onlySession(e, repo, 'in-progress');
+  fs.renameSync(raw(dir), path.join(dir, `${path.basename(dir)}_원문.md`));
+  fs.appendFileSync(t, '\n' + JSON.stringify({ type: 'user', timestamp: '2026-11-10T05:40:00Z', message: { role: 'user', content: '이어진 질문' } }) + '\n');
+  run('stop', base(repo, ID, t), e);
+  const files = fs.readdirSync(dir).sort();
+  assert.deepEqual(files, [`${path.basename(dir)}.md`, '대화내용.md'].sort());
+  const text = fs.readFileSync(raw(dir), 'utf8');
+  assert.ok(text.startsWith('# 대화'));
+  assert.ok(text.includes('로그인 버그') && text.includes('이어진 질문'));
 });

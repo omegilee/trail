@@ -20,7 +20,7 @@ claude --plugin-dir /path/to/trail
 ├── planned/ in-progress/ dropped/ done/
 │   └── 로그인 수정_a1b2c3d4/          # <세션 제목>_<세션ID 앞 8자리>
 │       ├── 로그인 수정_a1b2c3d4.md      # 요약: 상태·판정·요약시각(한글 속성) + 요약 + 섹션 항목
-│       └── 로그인 수정_a1b2c3d4_원문.md # 대화 원문
+│       └── 대화내용.md               # 대화 원문
 ```
 
 ## 명령
