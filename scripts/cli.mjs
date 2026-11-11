@@ -20,7 +20,7 @@ const USAGE = `사용법:
   trail status <계획|진행중|중단|완료|auto> [사유] [--by <호출자>] [--session <ID 앞부분|폴더>]
   trail note <타입> <내용> [--rule <ID>] [--severity <critical|high|medium|low>] [--file <경로>] [--session ...]
   trail summarize [--session ...]
-  trail sync [--all] [--no-summary]
+  trail sync [--all | --session <ID 앞부분|폴더>] [--no-summary]
   trail init`;
 
 const BOOLEAN_FLAGS = new Set(['all', 'no-summary']);
@@ -124,6 +124,7 @@ async function cmdSummarize({ opt }, ctx) {
  * --all: 모든 프로젝트, --no-summary: 요약(LLM 호출) 건너뜀.
  */
 async function cmdSync({ opt }, ctx) {
+  if (opt.session) return syncOne(opt.session, opt, ctx);
   const all = Boolean(opt.all);
   const rootCache = new Map();
   const touched = new Set();
@@ -155,6 +156,49 @@ async function cmdSync({ opt }, ctx) {
   const failNote = failed.length ? `\n오류로 건너뛴 세션 ${failed.length}개:\n${failed.map(f => `  - ${f}`).join('\n')}` : '';
   const summaryNote = opt['no-summary'] ? '요약은 건너뛰었습니다(--no-summary).' : `밀린 요약 ${n}개를 갱신했습니다.`;
   return { code: 0, out: `새로 가져온 세션 ${created}개, ${summaryNote}${failNote}` };
+}
+
+/** Trail 기록이 아직 없는 세션: Claude Code 대화 기록 파일 이름(세션 ID)의 앞부분으로 찾는다. */
+function findTranscript(ref) {
+  if (ref.length < 8) return null;
+  return listTranscripts().find(f => path.basename(f, '.jsonl').startsWith(ref)) || null;
+}
+
+/**
+ * 세션 하나만 동기화: 새 대화를 대화 문서로 옮기고(Trail에 없으면 가져오고), 밀린 부분만 증분 요약한다.
+ */
+async function syncOne(ref, opt, ctx) {
+  const known = findSession(ctx.projectDir, ref);
+  const file = known?.transcriptPath || findTranscript(ref);
+  const id = known?.sessionId || (file && path.basename(file, '.jsonl'));
+  if (!id) return fail(`세션을 찾지 못했습니다: ${ref}`);
+  const notes = [];
+  if (file && fs.existsSync(file)) {
+    try {
+      const r = await importTranscript(file);
+      if (r) refreshIndex(r.projectDir);
+    } catch (err) {
+      notes.push(`대화를 가져오지 못했습니다: ${err.code || err.message}`);
+    }
+  } else {
+    notes.push('Claude Code 대화 기록이 없어 새 대화는 가져오지 않았습니다.');
+  }
+  const s = loadState(id);
+  if (!s?.folder) return fail(`옮길 대화가 없는 세션입니다: ${id.slice(0, 8)}${notes.length ? `\n${notes.join('\n')}` : ''}`);
+  let code = 0;
+  if (opt['no-summary']) {
+    notes.push('요약은 건너뛰었습니다(--no-summary).');
+  } else if (!hasPending(s)) {
+    notes.push('밀린 요약이 없습니다.');
+  } else {
+    let ok = false;
+    const ran = await runExclusive(id, async () => { ok = await summarizeSession(id); });
+    if (!ran) notes.push('이 세션의 요약이 이미 실행 중입니다.');
+    else if (ok) notes.push('밀린 요약을 갱신했습니다.');
+    else { notes.push('요약에 실패했습니다. 요약 문서의 요약: 실패 속성을 확인하세요.'); code = 1; }
+  }
+  const after = loadState(id);
+  return { code, out: [`동기화했습니다: ${id.slice(0, 8)} · ${after.folder}`, ...notes].join('\n') };
 }
 
 function cmdInit(_args, cwd) {

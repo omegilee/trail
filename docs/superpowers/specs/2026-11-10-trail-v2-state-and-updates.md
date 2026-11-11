@@ -154,7 +154,7 @@ trail status <계획|진행중|중단|완료|planned|in-progress|dropped|done|au
 |---|---|---|
 | 세션 재개·새 세션 시작(같은 프로젝트) | SessionStart | 표시가 남은 세션들을 백그라운드로 갱신 |
 | 그 세션에서 다시 질문 | UserPromptSubmit | 표시가 남아 있으면 바로 백그라운드 갱신 |
-| 직접 요청 | `/trail:summarize`, `trail sync` | 바로 갱신(`trail sync`는 프로젝트의 밀린 세션 전부) |
+| 직접 요청 | `/trail:summarize`, `trail sync` | 바로 갱신(`trail sync`는 프로젝트의 밀린 세션 전부, `trail sync --session <ID>`는 그 세션 하나만 증분) |
 
 - Obsidian에서 문서를 여는 것은 감지할 수 없다. Claude Code 없이 확인할 때 최신이 필요하면 터미널에서 `trail sync`를 실행한다.
 

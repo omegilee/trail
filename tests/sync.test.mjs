@@ -206,3 +206,38 @@ test('[실사용] 사용자가 저장소를 직접 옮겨 둔 세션 폴더는 �
   assert.ok(fs.readFileSync(summaryPath(after), 'utf8').includes('옮겨 온 메모'));
   assert.equal((fs.readFileSync(transcriptFilePath(after), 'utf8').match(/빠진 세션 질문/g) || []).length, 1, '원문 중복 없음');
 });
+
+test('sync --session은 그 세션만 새 대화를 옮기고 밀린 부분만 요약', async () => {
+  const a = writeTranscript(repo, 'eeeeeeee-1111');
+  writeTranscript(repo, 'ffffffff-1111');
+  const r = await main(['sync', '--session', 'eeeeeeee'], repo);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /eeeeeeee/);
+  assert.match(r.out, /밀린 요약을 갱신했습니다/);
+  assert.equal(loadState('eeeeeeee-1111').summary, 'done');
+  assert.equal(loadState('ffffffff-1111'), null, '다른 세션은 건드리지 않음');
+
+  // 대화가 더 생기면 그 부분만 이어서 옮기고 요약
+  const before = loadState('eeeeeeee-1111').summarizedMdBytes;
+  fs.appendFileSync(a, JSON.stringify({ type: 'user', cwd: repo, sessionId: 'eeeeeeee-1111', timestamp: new Date().toISOString(), message: { role: 'user', content: '추가 질문' } }) + '\n');
+  const r2 = await main(['sync', '--session', 'eeeeeeee'], repo);
+  assert.equal(r2.code, 0, r2.out);
+  const s = loadState('eeeeeeee-1111');
+  assert.ok(fs.readFileSync(transcriptFilePath(s), 'utf8').includes('추가 질문'));
+  assert.ok(s.summarizedMdBytes > before);
+
+  const r3 = await main(['sync', '--session', 'eeeeeeee'], repo);
+  assert.match(r3.out, /밀린 요약이 없습니다/);
+});
+
+test('sync --session: 폴더 이름으로도 지정, 없는 세션은 code 1', async () => {
+  writeTranscript(repo, 'abababab-1111');
+  await main(['sync', '--session', 'abababab', '--no-summary'], repo);
+  const folder = path.basename(loadState('abababab-1111').folder);
+  const r = await main(['sync', '--session', folder, '--no-summary'], repo);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /요약은 건너뛰었습니다/);
+  const miss = await main(['sync', '--session', 'zzzzzzzz'], repo);
+  assert.equal(miss.code, 1);
+  assert.match(miss.out, /찾지 못했습니다/);
+});
