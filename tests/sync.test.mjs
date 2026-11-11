@@ -190,3 +190,19 @@ test('[Inbox] 동기화는 분류할 수 없는 세션을 Inbox로 가져오고,
   await main(['sync', '--all', '--no-summary'], repo);
   assert.ok(loadState('oooooooo-1111').projectDir.endsWith(`${path.sep}Inbox`));
 });
+
+test('[실사용] 사용자가 저장소를 직접 옮겨 둔 세션 폴더는 새로 만들지 않고 이어서 씀', async () => {
+  writeTranscript(repo, 'qqqqqqqq-1111');
+  await main(['sync', '--no-summary'], repo);
+  const { saveState } = await import('../scripts/lib/state.mjs');
+  const s = loadState('qqqqqqqq-1111');
+  fs.appendFileSync(summaryPath(s), '\n- 옮겨 온 메모 (source: manual)\n');
+  // 상태는 예전(접근 불가) 경로를 가리키지만, 폴더는 이미 새 저장소에 있음
+  saveState({ ...s, projectDir: path.join(tmpDir(), 'old-unreachable') });
+  await main(['sync', '--no-summary'], repo);
+  const after = loadState('qqqqqqqq-1111');
+  const all = fs.readdirSync(path.join(after.projectDir, 'in-progress')).filter(n => n.endsWith('_qqqqqqqq'));
+  assert.equal(all.length, 1, all.join(','));
+  assert.ok(fs.readFileSync(summaryPath(after), 'utf8').includes('옮겨 온 메모'));
+  assert.equal((fs.readFileSync(transcriptFilePath(after), 'utf8').match(/빠진 세션 질문/g) || []).length, 1, '원문 중복 없음');
+});

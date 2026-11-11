@@ -65,9 +65,28 @@ function scan(file) {
  * 저장 경로(storage·project 설정)가 바뀐 세션을 새 위치로 옮긴다.
  * 예전 폴더에 접근할 수 있으면 폴더째 옮기고, 없거나 접근할 수 없으면(권한·삭제) 대화 원본으로 다시 만들도록 초기화한다.
  */
+/** 새 위치에 이 세션의 폴더(`<상태>/<제목>_<ID 8자리>`)가 이미 있으면 그 상대 경로. */
+function findExistingFolder(dir, sessionId) {
+  const suffix = `_${sessionId.slice(0, 8)}`;
+  for (const status of ['in-progress', 'planned', 'dropped', 'done', 'closed']) {
+    let names = [];
+    try {
+      names = fs.readdirSync(path.join(dir, status));
+    } catch {
+      continue;
+    }
+    const hit = names.find(n => n.endsWith(suffix));
+    if (hit) return path.join(status, hit);
+  }
+  return null;
+}
+
 function relocate(s, wantDir) {
   if (s.projectDir === wantDir) return s;
   const out = { ...s, projectDir: wantDir };
+  // 사용자가 저장소를 직접 옮겨 둔 경우: 그 폴더를 그대로 이어서 쓴다(반영 위치·요약 유지).
+  const adopted = findExistingFolder(wantDir, s.sessionId);
+  if (adopted) return { ...out, folder: adopted };
   const from = s.folder ? path.join(s.projectDir, s.folder) : null;
   const to = s.folder ? path.join(wantDir, s.folder) : null;
   try {
