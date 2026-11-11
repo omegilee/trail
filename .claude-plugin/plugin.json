@@ -13,7 +13,7 @@
     "summary_interval_minutes": {
       "type": "number",
       "title": "요약 갱신 주기(분)",
-      "description": "대화가 있을 때 최대 N분마다 한 번 요약을 갱신합니다. 기본 10.",
+      "description": "대화가 있을 때 최대 N분마다 한 번 요약을 갱신합니다(첫 요약은 첫 응답 10초 뒤). 기본 10.",
       "default": 10,
       "required": false
     },

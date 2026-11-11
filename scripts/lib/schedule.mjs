@@ -41,8 +41,21 @@ function launch(script, args) {
   return child.pid;
 }
 
+/** 아직 요약이 한 번도 없는 세션의 첫 요약은 이만큼만 기다린다(빈 요약 문서가 오래 남지 않게). */
+export const FIRST_SUMMARY_DELAY_MS = 10_000;
+
 /**
- * 살아 있는 예약이 없으면 summary.interval_minutes 뒤에 요약하는 예약 프로세스를 하나 띄운다.
+ * 다음 요약까지 기다릴 시간. 첫 요약은 10초(주기가 더 짧으면 주기), 이후는 summary.interval_minutes.
+ * 첫 요약이 실패했으면 다시 빨리 부르지 않고 주기를 따른다.
+ */
+export function summaryDelayMs(s, config) {
+  const interval = config.summary.intervalMinutes * 60_000;
+  const first = !s.summaryAt && s.summary !== 'failed';
+  return first ? Math.min(FIRST_SUMMARY_DELAY_MS, interval) : interval;
+}
+
+/**
+ * 살아 있는 예약이 없으면 summaryDelayMs 뒤에 요약하는 예약 프로세스를 하나 띄운다.
  * 세션당 하나만 유지한다(잠금 안에서 확인·기록). 새로 띄웠으면 true.
  */
 export async function ensureScheduled(sessionId, now = new Date()) {
@@ -52,7 +65,7 @@ export async function ensureScheduled(sessionId, now = new Date()) {
     const config = loadConfig(s.projectRoot);
     if (config.summary.mode === 'manual') return false;
     if (hasLiveSchedule(s, now.getTime())) return false;
-    s.scheduledAt = new Date(now.getTime() + config.summary.intervalMinutes * 60_000).toISOString();
+    s.scheduledAt = new Date(now.getTime() + summaryDelayMs(s, config)).toISOString();
     s.schedulerPid = launch('scheduler.mjs', [sessionId]);
     saveState(s);
     return true;
