@@ -40,7 +40,8 @@ function parseArgs(argv) {
 function context(cwd) {
   const projectRoot = findProjectRoot(cwd);
   const config = loadConfig(projectRoot);
-  const projectDir = resolveProjectDir(config.storage, config.project || path.basename(projectRoot), projectRoot);
+  // 위치만 계산하고 폴더는 만들지 않는다(기록이 생길 때 만들어짐).
+  const projectDir = resolveProjectDir(config.storage, config.project || path.basename(projectRoot), projectRoot, { claim: false });
   return { projectRoot, config, projectDir };
 }
 
@@ -127,23 +128,33 @@ async function cmdSync({ opt }, ctx) {
   const rootCache = new Map();
   const touched = new Set();
   let created = 0;
+  const failed = [];
   for (const file of listTranscripts(all ? {} : { projectRoot: ctx.projectRoot })) {
-    const r = await importTranscript(file, { rootCache });
-    if (!r) continue;
-    touched.add(r.projectDir);
-    if (r.created) created++;
+    try {
+      const r = await importTranscript(file, { rootCache });
+      if (!r) continue;
+      touched.add(r.projectDir);
+      if (r.created) created++;
+    } catch (err) {
+      failed.push(`${path.basename(file, '.jsonl').slice(0, 8)}: ${err.code || err.message}`);
+    }
   }
   for (const dir of touched) refreshIndex(dir);
   let n = 0;
   if (!opt['no-summary']) {
     for (const s of listStates().filter(x => (all || x.projectDir === ctx.projectDir) && hasPending(x))) {
       let ok = false;
-      await runExclusive(s.sessionId, async () => { ok = await summarizeSession(s.sessionId); });
+      try {
+        await runExclusive(s.sessionId, async () => { ok = await summarizeSession(s.sessionId); });
+      } catch (err) {
+        failed.push(`${s.sessionId.slice(0, 8)}: ${err.code || err.message}`);
+      }
       if (ok) n++;
     }
   }
+  const failNote = failed.length ? `\n오류로 건너뛴 세션 ${failed.length}개:\n${failed.map(f => `  - ${f}`).join('\n')}` : '';
   const summaryNote = opt['no-summary'] ? '요약은 건너뛰었습니다(--no-summary).' : `밀린 요약 ${n}개를 갱신했습니다.`;
-  return { code: 0, out: `새로 가져온 세션 ${created}개, ${summaryNote}` };
+  return { code: 0, out: `새로 가져온 세션 ${created}개, ${summaryNote}${failNote}` };
 }
 
 function cmdInit(_args, cwd) {

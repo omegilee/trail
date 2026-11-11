@@ -117,3 +117,32 @@ test('--all은 Trail이 꺼진 프로젝트와 사라진 폴더의 기록은 건
   assert.equal(loadState('hhhhhhhh-1111'), null);
   assert.equal(loadState('iiiiiiii-1111'), null);
 });
+
+test('[실사용] 한 세션의 쓰기 오류가 동기화 전체를 멈추지 않음', async () => {
+  writeTranscript(repo, 'jjjjjjjj-1111');
+  const bad = writeTranscript(repo, 'kkkkkkkk-1111');
+  // 기록 위치가 쓸 수 없는 곳(예전 저장 경로)을 가리키는 세션
+  await main(['sync', '--no-summary'], repo);
+  const { saveState } = await import('../scripts/lib/state.mjs');
+  const s = loadState('kkkkkkkk-1111');
+  const locked = path.join(tmpDir(), 'locked');
+  fs.mkdirSync(path.join(locked, s.folder), { recursive: true });
+  fs.chmodSync(path.join(locked, s.folder), 0o500);
+  saveState({ ...s, projectDir: locked });
+  fs.appendFileSync(bad, JSON.stringify({ type: 'user', cwd: repo, timestamp: ago(0), message: { role: 'user', content: '추가' } }) + '\n');
+  writeTranscript(repo, 'llllllll-1111');
+  const r = await main(['sync', '--no-summary'], repo);
+  fs.chmodSync(path.join(locked, s.folder), 0o700);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /새로 가져온 세션 1개/);
+  assert.match(r.out, /오류로 건너뛴 세션 1개/);
+  assert.ok(loadState('llllllll-1111').folder);
+});
+
+test('[실사용] 기록이 없는 프로젝트에서 CLI를 실행해도 저장소에 폴더를 만들지 않음', async () => {
+  const empty = makeGitRepo();
+  writeFile(path.join(empty, '.claude/trail.yaml'), `storage: ${storage}\n`);
+  await main(['sync', '--no-summary'], empty);
+  await main(['status', '완료'], empty);
+  assert.deepEqual(fs.readdirSync(storage), []);
+});

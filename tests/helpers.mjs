@@ -47,3 +47,11 @@ export function withEnv(vars, fn) {
     }
   }
 }
+
+// 테스트가 실제 ~/trail·~/.claude를 건드리지 않도록 프로세스 전체의 HOME을 임시 폴더로 바꾼다.
+// (os.homedir()는 HOME을 따른다. 하위 프로세스도 이 HOME을 물려받는다.)
+if (!process.env.TRAIL_TEST_HOME) {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'trail-test-home-')));
+  process.env.TRAIL_TEST_HOME = home;
+  process.env.HOME = home;
+}
