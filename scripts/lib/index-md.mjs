@@ -17,6 +17,7 @@ export function writeIndex(projectDir, states) {
   const live = states
     .filter(s => s.projectDir === projectDir && (s.status === 'planned' || s.status === 'in-progress') && s.folder)
     .sort((a, b) => (b.lastActivity || '').localeCompare(a.lastActivity || ''));
+  if (!live.length && !fs.existsSync(projectDir)) return; // 기록이 하나도 없는 프로젝트는 폴더를 만들지 않음
   let md = `# Trail — ${path.basename(projectDir)}\n\n> 시간: 로컬 시간 기준. 진행중·계획 세션만 표시.\n\n`;
   if (!live.length) {
     md += '진행중이거나 계획된 세션이 없습니다.\n';

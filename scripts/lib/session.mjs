@@ -50,7 +50,7 @@ export function openSession(input, { create = true } = {}) {
 }
 
 export function projectDirFor(projectRoot, config) {
-  return resolveProjectDir(config.storage, config.project || path.basename(projectRoot), projectRoot);
+  return resolveProjectDir(config.storage, config.project || path.basename(projectRoot), projectRoot, { claim: false });
 }
 
 /** 세션 상태 없이 cwd만으로 프로젝트 기록 폴더를 정한다. 꺼진 프로젝트면 null. */
@@ -62,9 +62,12 @@ export function projectFromCwd(cwd) {
 
 /** 폴더 생성·이동, frontmatter, 상태 저장. */
 export function persist(state, config) {
-  let s = ensureSessionFolder(state, config);
-  s = syncFolder(s);
-  writeFrontmatter(s);
+  // 폴더가 아직 없으면(대화 전) 내부 상태만 저장한다. 폴더는 captureTranscript가 대화가 생길 때 만든다.
+  let s = state;
+  if (s.folder) {
+    s = syncFolder(ensureSessionFolder(s, config));
+    writeFrontmatter(s);
+  }
   saveState(s);
   return s;
 }
@@ -79,7 +82,7 @@ export function refreshIndex(projectDir) {
  */
 export async function sweepProject(projectDir, timing, now = new Date()) {
   let n = 0;
-  for (const candidate of listStates().filter(s => s.projectDir === projectDir)) {
+  for (const candidate of listStates().filter(s => s.projectDir === projectDir && s.folder)) {
     try {
       await withLock(candidate.sessionId, async () => {
         const s = loadState(candidate.sessionId);

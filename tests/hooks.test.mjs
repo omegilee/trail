@@ -58,9 +58,11 @@ const raw = dir => path.join(dir, `${path.basename(dir)}_원문.md`);
 const fm = dir => parseDoc(fs.readFileSync(sum(dir), 'utf8')).data;
 const copyFixture = e => { const t = path.join(e.home, 't.jsonl'); fs.copyFileSync(fixture, t); return t; };
 
-test('startup → in-progress 폴더, 상태 진행중, 판정 기본, INDEX', () => {
+test('startup만으로는 파일을 만들지 않고, 첫 응답 완료 때 in-progress 폴더·INDEX 생성', () => {
   const e = env(); const repo = repoWithConfig();
   run('session-start', { ...base(repo), source: 'startup' }, e);
+  assert.equal(fs.existsSync(path.join(e.home, 'trail')), false, '시작만으로는 파일 없음');
+  run('stop', base(repo), e);
   const dir = onlySession(e, repo, 'in-progress');
   assert.equal(path.basename(dir), '제목 없음_a1b2c3d4');
   assert.deepEqual([fm(dir).상태, fm(dir).판정], ['진행중', '기본']);
@@ -74,7 +76,7 @@ test('질문 제출 → 마지막활동만 갱신, 원문은 그대로', () => {
   writeState(e, ID, { lastActivity: '2000-01-01T00:00:00' });
   run('prompt', { ...base(repo), prompt: 'hi' }, e);
   assert.notEqual(stateOf(e).lastActivity, '2000-01-01T00:00:00');
-  assert.ok(!fs.readFileSync(raw(onlySession(e, repo, 'in-progress')), 'utf8').includes('로그인 버그'));
+  assert.equal(fs.existsSync(path.join(e.home, 'trail')), false, '질문 제출만으로는 파일 없음');
 });
 
 test('Stop → 원문 덧붙임(중복 없음), 예약 1개, 주기가 지나면 요약', async () => {
@@ -127,6 +129,7 @@ test('SessionStart → 다른 세션의 밀린 갱신 처리, 이미 최신이�
 test('SessionStart → 3일 지난 다른 세션은 dropped 폴더로, 사유 기록', () => {
   const e = env(); const repo = repoWithConfig();
   run('session-start', { ...base(repo, 'old00000-1'), source: 'startup' }, e);
+  run('stop', base(repo, 'old00000-1'), e);
   writeState(e, 'old00000-1', { lastActivity: '2000-01-01T00:00:00' });
   run('session-start', { ...base(repo, 'new00000-1'), source: 'startup' }, e);
   const dir = onlySession(e, repo, 'done');
@@ -142,6 +145,7 @@ test('SessionStart → 3일 지난 다른 세션은 dropped 폴더로, 사유 �
 test('질문 제출 → 자동 중단 세션은 진행중으로 복귀, 명시 지정은 유지', () => {
   const e = env(); const repo = repoWithConfig();
   run('session-start', { ...base(repo), source: 'startup' }, e);
+  run('stop', base(repo), e);
   writeState(e, ID, { lastActivity: '2000-01-01T00:00:00' });
   run('session-start', { ...base(repo, 'other000-1'), source: 'startup' }, e);
   assert.equal(stateOf(e).status, 'done');
@@ -176,6 +180,7 @@ test('세션 제목이 생기면 폴더·파일 이름이 제목_세션ID로 바
 test('resume → 같은 폴더', () => {
   const e = env(); const repo = repoWithConfig();
   run('session-start', { ...base(repo), source: 'startup' }, e);
+  run('stop', base(repo), e);
   const first = onlySession(e, repo, 'in-progress');
   run('session-end', { ...base(repo), reason: 'other' }, e);
   run('session-start', { ...base(repo), source: 'resume' }, e);
@@ -225,4 +230,20 @@ test('summary.mode manual이면 종료·시작 때도 자동 요약하지 않음
   run('session-start', { ...base(repo, 'other000-1'), source: 'startup' }, e, { FAKE_CLAUDE_LOG: log });
   await sleep(500);
   assert.equal(fs.existsSync(log), false);
+});
+
+test('대화 원본이 없는 세션(헤드리스 내부 세션)은 시작·응답·종료 모두 파일을 만들지 않음', () => {
+  const e = env(); const repo = repoWithConfig();
+  const none = path.join(e.home, 'none.jsonl');
+  for (const h of ['session-start', 'prompt', 'stop', 'session-end']) run(h, { ...base(repo, ID, none), source: 'startup', reason: 'other' }, e);
+  assert.equal(fs.existsSync(path.join(e.home, 'trail')), false);
+});
+
+test('대화 없이 메타 줄만 있는 원본도 파일을 만들지 않음', () => {
+  const e = env(); const repo = repoWithConfig();
+  const t = path.join(e.home, 'meta.jsonl');
+  fs.writeFileSync(t, JSON.stringify({ type: 'attachment' }) + '\n' + JSON.stringify({ type: 'ai-title', aiTitle: 'x' }) + '\n');
+  run('session-start', { ...base(repo, ID, t), source: 'startup' }, e);
+  run('stop', base(repo, ID, t), e);
+  assert.equal(fs.existsSync(path.join(e.home, 'trail')), false);
 });

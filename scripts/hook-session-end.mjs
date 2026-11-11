@@ -2,7 +2,6 @@ import { runHook } from './lib/hookio.mjs';
 import { openSession, persist, refreshIndex } from './lib/session.mjs';
 import { withLock, loadState } from './lib/state.mjs';
 import { captureTranscript } from './lib/capture.mjs';
-import { ensureSessionFolder } from './lib/store.mjs';
 import { hasPending } from './lib/summary.mjs';
 import { cancelScheduled, runSummaryNow } from './lib/schedule.mjs';
 import { nowLocal } from './lib/paths.mjs';
@@ -16,8 +15,7 @@ runHook('session-end', async input => {
   await withLock(input.session_id, async () => {
     s = loadState(input.session_id) || opened.state;
     if (input.transcript_path) s.transcriptPath = input.transcript_path;
-    s = ensureSessionFolder(s, opened.config);
-    s = captureTranscript(s);
+    s = captureTranscript(s, opened.config);
     s.lastActivity = nowLocal();
     s = persist(s, opened.config);
   });

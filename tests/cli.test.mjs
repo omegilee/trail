@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { main } from '../scripts/cli.mjs';
 import { openSession, persist } from '../scripts/lib/session.mjs';
 import { loadState, saveState } from '../scripts/lib/state.mjs';
-import { summaryPath, transcriptFilePath } from '../scripts/lib/store.mjs';
+import { summaryPath, transcriptFilePath, ensureSessionFolder } from '../scripts/lib/store.mjs';
 import { parseDoc } from '../scripts/lib/frontmatter.mjs';
 import { tmpDir, useDataDir, writeFile, makeGitRepo } from './helpers.mjs';
 
@@ -19,9 +19,10 @@ beforeEach(() => {
   writeFile(path.join(repo, '.claude/trail.yaml'), `storage: ${tmpDir()}\nsummary:\n  mode: manual\n`);
 });
 
+// 대화가 한 번 오간 세션(폴더가 있는 세션)을 만든다.
 function startSession(id = 'a1b2c3d4-0000') {
   const o = openSession({ session_id: id, cwd: repo, transcript_path: '' });
-  return persist(o.state, o.config);
+  return persist(ensureSessionFolder(o.state, o.config), o.config);
 }
 
 test('status done → done 폴더, (수동) 사유 기록', async () => {

@@ -41,7 +41,7 @@ export function safeName(name) {
  * 저장소 안 프로젝트 폴더를 정한다. 이름이 다른 경로의 것이거나, Trail 것이 아닌 내용이 있는 폴더면
  * `<name>-<sha1(projectRoot) 앞 4자리>`(그것도 막히면 8자리)를 쓴다.
  */
-export function resolveProjectDir(storage, name, projectRoot) {
+export function resolveProjectDir(storage, name, projectRoot, { claim = true } = {}) {
   const base = safeName(name);
   const hash = crypto.createHash('sha1').update(projectRoot).digest('hex');
   const candidates = [base, `${base}-${hash.slice(0, 4)}`, `${base}-${hash.slice(0, 8)}`];
@@ -50,10 +50,16 @@ export function resolveProjectDir(storage, name, projectRoot) {
     const current = owner(dir);
     if (current === projectRoot) return dir;
     if (current === null && claimable(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, '.trail-project'), projectRoot + '\n');
+      if (claim) claimProjectDir(dir, projectRoot);
       return dir;
     }
   }
   return path.join(storage, candidates[2]);
+}
+
+/** 프로젝트 기록 폴더를 만들고 주인(프로젝트 루트)을 적어 둔다. 이미 있으면 그대로. */
+export function claimProjectDir(dir, projectRoot) {
+  fs.mkdirSync(dir, { recursive: true });
+  const marker = path.join(dir, '.trail-project');
+  if (!fs.existsSync(marker)) fs.writeFileSync(marker, projectRoot + '\n');
 }
