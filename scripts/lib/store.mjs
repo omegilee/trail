@@ -19,6 +19,7 @@ export function displayName(state) {
   return `${title}_${state.sessionId.slice(0, 8)}`;
 }
 
+const TRANSCRIPT_HEADER = '# 대화 원문\n\n';
 const summaryName = base => `${base}.md`;
 const transcriptName = base => `${base}_원문.md`;
 
@@ -74,7 +75,11 @@ export function ensureSessionFolder(state, config) {
   s.folder = path.join(s.status, displayName(s));
   fs.mkdirSync(path.join(s.projectDir, s.folder), { recursive: true });
   if (!fs.existsSync(summaryPath(s))) fs.writeFileSync(summaryPath(s), stringifyDoc(stateToFrontmatter(s), summarySkeleton(config.types)));
-  if (!fs.existsSync(transcriptFilePath(s))) fs.writeFileSync(transcriptFilePath(s), '# 대화 원문\n\n');
+  if (!fs.existsSync(transcriptFilePath(s))) {
+    fs.writeFileSync(transcriptFilePath(s), TRANSCRIPT_HEADER);
+    // 머리글은 요약할 대화가 아니므로 이미 반영된 것으로 본다.
+    s.summarizedMdBytes = Math.max(s.summarizedMdBytes || 0, Buffer.byteLength(TRANSCRIPT_HEADER));
+  }
   return s;
 }
 

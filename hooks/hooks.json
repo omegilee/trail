@@ -2,34 +2,16 @@
   "description": "Trail session recorder",
   "hooks": {
     "SessionStart": [
-      {
-        "hooks": [
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-session-start.mjs\" || true", "timeout": 10 },
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-refresh.mjs\" || true", "async": true }
-        ]
-      }
+      { "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-session-start.mjs\" || true", "timeout": 10 } ] }
     ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-post-tool.mjs\" || true", "timeout": 10 }
-        ]
-      }
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-prompt.mjs\" || true", "timeout": 10 } ] }
     ],
     "Stop": [
-      {
-        "hooks": [
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-stop.mjs\" || true", "timeout": 10 }
-        ]
-      }
+      { "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-stop.mjs\" || true", "timeout": 10 } ] }
     ],
     "SessionEnd": [
-      {
-        "hooks": [
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-session-end.mjs\" || true", "timeout": 5 }
-        ]
-      }
+      { "hooks": [ { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook-session-end.mjs\" || true", "timeout": 5 } ] }
     ]
   }
 }

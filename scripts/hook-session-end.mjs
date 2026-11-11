@@ -1,42 +1,27 @@
-import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { runHook } from './lib/hookio.mjs';
-import { openSession, persist, refreshIndex, uncommittedCount } from './lib/session.mjs';
+import { openSession, persist, refreshIndex } from './lib/session.mjs';
 import { withLock, loadState } from './lib/state.mjs';
 import { captureTranscript } from './lib/capture.mjs';
 import { ensureSessionFolder } from './lib/store.mjs';
+import { hasPending } from './lib/summary.mjs';
+import { cancelScheduled, runSummaryNow } from './lib/schedule.mjs';
 import { nowLocal } from './lib/paths.mjs';
 
-const summarizer = path.join(path.dirname(fileURLToPath(import.meta.url)), 'summarize.mjs');
-
-/** 예산(1.5초) 안에 끝내야 하므로 요약은 분리된 프로세스로 띄우고 기다리지 않는다. */
-function launchSummary(sessionId) {
-  const child = spawn(process.execPath, [summarizer, sessionId], {
-    detached: true, stdio: 'ignore', env: { ...process.env, TRAIL_INTERNAL: '1' },
-  });
-  child.unref();
-}
-
+// 종료 신호(있을 때만): 원문을 마무리하고, 예약을 취소한 뒤 밀린 대화가 있으면 바로 요약한다.
+// 요약은 분리된 프로세스라 SessionEnd 시간 제한과 무관하다.
 runHook('session-end', async input => {
   const opened = openSession(input);
   if (!opened) return;
-  let launch = false;
+  let s;
   await withLock(input.session_id, async () => {
-    let s = loadState(input.session_id) || opened.state;
+    s = loadState(input.session_id) || opened.state;
     if (input.transcript_path) s.transcriptPath = input.transcript_path;
     s = ensureSessionFolder(s, opened.config);
     s = captureTranscript(s);
-    s.uncommitted = uncommittedCount(s.projectRoot);
-    s.session = 'ended';
-    s.endReason = typeof input.reason === 'string' ? input.reason : 'other';
     s.lastActivity = nowLocal();
-    if (opened.config.summary.mode === 'auto' && s.summary !== 'done') {
-      s.summary = 'pending';
-      launch = true;
-    }
-    persist(s, opened.config);
+    s = persist(s, opened.config);
   });
+  await cancelScheduled(input.session_id);
+  if (opened.config.summary.mode === 'auto' && hasPending(s)) runSummaryNow(input.session_id);
   refreshIndex(opened.state.projectDir);
-  if (launch) launchSummary(input.session_id);
 });

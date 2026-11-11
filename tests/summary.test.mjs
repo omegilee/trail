@@ -162,7 +162,7 @@ test('실패하면 summarizedMdBytes 유지, 요약: 실패, 다음에 같은 �
   process.env.FAKE_CLAUDE_OUT = 'nope';
   assert.equal(await summarizeSession('a1b2c3d4-0000'), false);
   const s = loadState('a1b2c3d4-0000');
-  assert.deepEqual([s.summary, s.summarizedMdBytes], ['failed', 0]);
+  assert.deepEqual([s.summary, s.summarizedMdBytes], ['failed', Buffer.byteLength('# 대화 원문\n\n')]);
   assert.equal(hasPending(s), true);
 });
 

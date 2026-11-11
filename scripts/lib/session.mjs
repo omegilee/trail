@@ -1,41 +1,13 @@
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { loadConfig } from './config.mjs';
 import { findProjectRoot, resolveProjectDir } from './project.mjs';
 import { newState, loadState, saveState, listStates, withLock } from './state.mjs';
 import { ensureSessionFolder, syncFolder, writeFrontmatter } from './store.mjs';
 import { writeIndex } from './index-md.mjs';
+import { applyTimeRules } from './status.mjs';
+import { hasPending } from './summary.mjs';
+import { isAlive, runSummaryNow } from './schedule.mjs';
 import { nowLocal } from './paths.mjs';
-
-const INTERRUPT_MS = 30 * 60 * 1000;
-
-function git(cwd, args) {
-  try {
-    return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).toString();
-  } catch {
-    return null;
-  }
-}
-
-export function currentBranch(cwd) {
-  const b = git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'])?.trim();
-  return b && b !== 'HEAD' ? b : null;
-}
-
-export function defaultBranch(cwd) {
-  const ref = git(cwd, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'])?.trim();
-  return ref ? ref.replace(/^refs\/remotes\/origin\//, '') : null;
-}
-
-export function isDefaultBranch(cwd, branch) {
-  const d = defaultBranch(cwd);
-  return d ? branch === d : branch === 'main' || branch === 'master';
-}
-
-export function uncommittedCount(cwd) {
-  const out = git(cwd, ['status', '--porcelain']);
-  return out ? out.split('\n').filter(Boolean).length : 0;
-}
 
 /**
  * 훅 입력으로 세션 상태와 설정을 연다. 설정에서 꺼진 프로젝트면 null.
@@ -80,30 +52,39 @@ export function refreshIndex(projectDir) {
   writeIndex(projectDir, listStates());
 }
 
-/** 같은 프로젝트에서 SessionEnd 없이 30분 넘게 활동이 없는 다른 세션을 interrupted로 정리한다. */
-export async function markInterrupted(projectDir, currentSessionId, now = new Date()) {
-  const stale = s => {
-    if (!s || s.projectDir !== projectDir || s.sessionId === currentSessionId || s.session !== 'active') return false;
-    const last = new Date(s.lastActivity).getTime();
-    return !Number.isNaN(last) && now.getTime() - last > INTERRUPT_MS;
-  };
+/**
+ * 같은 프로젝트의 세션들에 시간 규칙(3일 중단·7일 완료)을 적용하고 폴더를 맞춘다.
+ * 명시적으로 지정한 상태는 건드리지 않는다. 바뀐 세션 수를 돌려준다.
+ */
+export async function sweepProject(projectDir, timing, now = new Date()) {
   let n = 0;
-  for (const candidate of listStates().filter(stale)) {
+  for (const candidate of listStates().filter(s => s.projectDir === projectDir)) {
     await withLock(candidate.sessionId, async () => {
-      const s = loadState(candidate.sessionId); // 잠금 안에서 다시 읽어 방금 활동했는지 확인
-      if (!stale(s)) return;
-      s.session = 'interrupted';
-      writeFrontmatter(s);
-      saveState(s);
+      const s = loadState(candidate.sessionId);
+      if (!s) return;
+      const next = applyTimeRules(s, now, timing);
+      if (next === s) return;
+      const moved = syncFolder(next);
+      writeFrontmatter(moved);
+      saveState(moved);
       n++;
     });
   }
   return n;
 }
 
-/** interrupted로 표시됐던 세션이 다시 활동하면 active로 되돌린다. 바뀌었으면 true. */
-export function reactivate(state) {
-  if (state.session !== 'interrupted') return false;
-  state.session = 'active';
-  return true;
+/**
+ * 같은 프로젝트에서 요약이 밀린 세션(반영 안 된 원문 있음, 살아 있는 예약 없음)을 바로 요약한다.
+ * 예약 프로세스가 앱 종료 등으로 사라졌거나 종료 신호가 없었던 경우를 처리한다.
+ */
+export function catchUpPending(projectDir) {
+  let n = 0;
+  for (const s of listStates()) {
+    if (s.projectDir !== projectDir || !hasPending(s)) continue;
+    if (loadConfig(s.projectRoot).summary.mode === 'manual') continue;
+    if (s.scheduledAt && isAlive(s.schedulerPid)) continue;
+    runSummaryNow(s.sessionId);
+    n++;
+  }
+  return n;
 }
