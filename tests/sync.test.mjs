@@ -123,16 +123,14 @@ test('[실사용] 한 세션의 쓰기 오류가 동기화 전체를 멈추지 �
   const bad = writeTranscript(repo, 'kkkkkkkk-1111');
   // 기록 위치가 쓸 수 없는 곳(예전 저장 경로)을 가리키는 세션
   await main(['sync', '--no-summary'], repo);
-  const { saveState } = await import('../scripts/lib/state.mjs');
   const s = loadState('kkkkkkkk-1111');
-  const locked = path.join(tmpDir(), 'locked');
-  fs.mkdirSync(path.join(locked, s.folder), { recursive: true });
-  fs.chmodSync(path.join(locked, s.folder), 0o500);
-  saveState({ ...s, projectDir: locked });
+  // 원문 문서에 쓸 수 없게 만듦(권한 문제 재현)
+  const target = transcriptFilePath(s);
+  fs.chmodSync(target, 0o400);
   fs.appendFileSync(bad, JSON.stringify({ type: 'user', cwd: repo, timestamp: ago(0), message: { role: 'user', content: '추가' } }) + '\n');
   writeTranscript(repo, 'llllllll-1111');
   const r = await main(['sync', '--no-summary'], repo);
-  fs.chmodSync(path.join(locked, s.folder), 0o700);
+  fs.chmodSync(target, 0o600);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /새로 가져온 세션 1개/);
   assert.match(r.out, /오류로 건너뛴 세션 1개/);
@@ -145,4 +143,32 @@ test('[실사용] 기록이 없는 프로젝트에서 CLI를 실행해도 저장
   await main(['sync', '--no-summary'], empty);
   await main(['status', '완료'], empty);
   assert.deepEqual(fs.readdirSync(storage), []);
+});
+
+test('[실사용] 저장 경로가 바뀐 세션은 동기화 때 새 경로로 옮김(예전 위치에 쓸 수 없으면 다시 만듦)', async () => {
+  writeTranscript(repo, 'mmmmmmmm-1111');
+  writeTranscript(repo, 'nnnnnnnn-1111');
+  await main(['sync', '--no-summary'], repo);
+  const { saveState } = await import('../scripts/lib/state.mjs');
+  // m: 예전 경로가 남아 있고 접근 가능 → 폴더째 이동
+  const oldDir = tmpDir('old-store-');
+  const m = loadState('mmmmmmmm-1111');
+  fs.cpSync(path.join(m.projectDir, m.folder), path.join(oldDir, m.folder), { recursive: true });
+  fs.rmSync(path.join(m.projectDir, m.folder), { recursive: true });
+  fs.appendFileSync(path.join(oldDir, m.folder, path.basename(m.folder) + '.md'), '\n- 직접 남긴 메모 (source: manual)\n');
+  saveState({ ...m, projectDir: oldDir });
+  // n: 예전 경로가 없음(권한·삭제) → 원본으로 다시 만듦
+  const n = loadState('nnnnnnnn-1111');
+  fs.rmSync(path.join(n.projectDir, n.folder), { recursive: true });
+  saveState({ ...n, projectDir: path.join(tmpDir(), 'gone-store') });
+
+  const r = await main(['sync', '--no-summary'], repo);
+  assert.equal(r.code, 0, r.out);
+  for (const id of ['mmmmmmmm-1111', 'nnnnnnnn-1111']) {
+    const s = loadState(id);
+    assert.ok(s.projectDir.startsWith(storage), id);
+    assert.ok(fs.readFileSync(transcriptFilePath(s), 'utf8').includes('빠진 세션 질문'), id);
+  }
+  assert.ok(fs.readFileSync(summaryPath(loadState('mmmmmmmm-1111')), 'utf8').includes('직접 남긴 메모'), '옮긴 폴더의 내용 유지');
+  assert.equal(fs.existsSync(path.join(oldDir, m.folder)), false, '예전 폴더는 옮겨짐');
 });

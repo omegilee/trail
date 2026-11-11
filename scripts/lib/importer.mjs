@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadConfig } from './config.mjs';
-import { findProjectRoot } from './project.mjs';
+import { findProjectRoot, claimProjectDir } from './project.mjs';
 import { newState, loadState, withLock } from './state.mjs';
 import { projectDirFor, persist } from './session.mjs';
 import { captureTranscript } from './capture.mjs';
@@ -62,6 +62,31 @@ function scan(file) {
 }
 
 /**
+ * 저장 경로(storage·project 설정)가 바뀐 세션을 새 위치로 옮긴다.
+ * 예전 폴더에 접근할 수 있으면 폴더째 옮기고, 없거나 접근할 수 없으면(권한·삭제) 대화 원본으로 다시 만들도록 초기화한다.
+ */
+function relocate(s, wantDir) {
+  if (s.projectDir === wantDir) return s;
+  const out = { ...s, projectDir: wantDir };
+  const from = s.folder ? path.join(s.projectDir, s.folder) : null;
+  const to = s.folder ? path.join(wantDir, s.folder) : null;
+  try {
+    if (!from || !fs.existsSync(from) || fs.existsSync(to)) throw new Error('not movable');
+    claimProjectDir(wantDir, s.projectRoot);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    try {
+      fs.renameSync(from, to);
+    } catch {
+      fs.cpSync(from, to, { recursive: true }); // 다른 볼륨이면 복사 후 정리
+      fs.rmSync(from, { recursive: true, force: true });
+    }
+    return out;
+  } catch {
+    return { ...out, folder: null, transcriptOffset: 0, summarizedMdBytes: 0, summary: null, summaryAt: null };
+  }
+}
+
+/**
  * 대화 기록 하나를 Trail 기록으로 가져오거나(없으면), 늘어난 대화를 이어서 옮긴다.
  * 대화가 없는 기록, 사라진 작업 폴더, Trail이 꺼진 프로젝트는 건너뛴다(null).
  * @returns {Promise<{id:string, projectDir:string, created:boolean}|null>}
@@ -90,6 +115,7 @@ export async function importTranscript(file, { now = new Date(), rootCache = new
       });
     }
     if (!s.transcriptPath) s.transcriptPath = file;
+    s = relocate(s, projectDirFor(projectRoot, config));
     s = captureTranscript(s, config);
     if (!s.folder) return null; // 옮길 대화가 없음
     if (info.last) {
