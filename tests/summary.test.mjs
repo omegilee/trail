@@ -192,3 +192,14 @@ test('[e2e] "대화에 언급되지 않음" 같은 채움 값은 항목에서 �
   assert.ok(body.includes('- 로그 형식은 JSON (source: llm)'));
   assert.ok(body.includes('- 로그 회전 정책 문서화 (source: llm)'));
 });
+
+test('프롬프트에 작성 지침(결론 먼저·사실/해석 구분·표·출처)이 들어감', () => {
+  for (const p of [buildFullPrompt('x', DEFAULT_TYPES), buildIncrementalPrompt({ previousSummary: '', existingItems: {}, newTranscript: 'x', types: DEFAULT_TYPES })]) {
+    assert.ok(p.includes('작성 지침'));
+    assert.ok(p.includes('summary 첫 줄은 결론이다'));
+    assert.ok(p.includes('"해석:"으로 표시'));
+    assert.ok(p.includes('마크다운 표'));
+    assert.ok(p.includes('대화에 없는 링크는 만들지 않는다'));
+    assert.ok(p.includes('줄바꿈은 \\n'));
+  }
+});
