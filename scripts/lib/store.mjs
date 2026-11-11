@@ -22,15 +22,16 @@ export function displayName(state) {
 
 // 폴더 이름이 이미 `<세션 제목>_<ID>`이므로 안의 문서는 짧은 고정 이름을 쓴다.
 const TRANSCRIPT_HEADER = '# 대화\n\n';
-export const SUMMARY_FILE = '요약.md';
-export const TRANSCRIPT_FILE = '대화.md';
-const legacySummaryNames = base => [`${base}.md`, 'summary.md'];
-const legacyTranscriptNames = base => [`${base}_원문.md`, 'transcript.md', '대화내용.md'];
+const hash = sessionId => sessionId.slice(0, 8);
+export const summaryFileName = sessionId => `summary_${hash(sessionId)}.md`;
+export const transcriptFileName = sessionId => `conversation_${hash(sessionId)}.md`;
+const legacySummaryNames = base => [`${base}.md`, 'summary.md', '요약.md'];
+const legacyTranscriptNames = base => [`${base}_원문.md`, 'transcript.md', '대화내용.md', '대화.md'];
 
-/** 예전 이름의 문서를 요약.md·대화.md로 바꾼다(이미 새 이름이 있으면 그대로). */
-function migrateDocNames(dir, base) {
-  renameIfPresent(dir, legacySummaryNames(base), SUMMARY_FILE);
-  renameIfPresent(dir, legacyTranscriptNames(base), TRANSCRIPT_FILE);
+/** 예전 이름의 문서를 summary_<해시>.md·conversation_<해시>.md로 바꾼다(이미 새 이름이 있으면 그대로). */
+function migrateDocNames(dir, base, sessionId) {
+  renameIfPresent(dir, legacySummaryNames(base), summaryFileName(sessionId));
+  renameIfPresent(dir, legacyTranscriptNames(base), transcriptFileName(sessionId));
 }
 
 /**
@@ -68,14 +69,14 @@ export function stateToFrontmatter(s) {
   };
 }
 
-/** 요약 문서 경로: `<폴더>/요약.md` (세션 제목은 폴더 이름에 있음) */
+/** 요약 문서 경로: `<폴더>/summary_<해시>.md` (세션 제목은 폴더 이름에 있음) */
 export function summaryPath(state) {
-  return path.join(state.projectDir, state.folder, SUMMARY_FILE);
+  return path.join(state.projectDir, state.folder, summaryFileName(state.sessionId));
 }
 
-/** 대화 원문 경로: `<폴더>/대화.md` */
+/** 대화 원문 경로: `<폴더>/conversation_<해시>.md` */
 export function transcriptFilePath(state) {
-  return path.join(state.projectDir, state.folder, TRANSCRIPT_FILE);
+  return path.join(state.projectDir, state.folder, transcriptFileName(state.sessionId));
 }
 
 /** 세션 폴더가 없으면 `<상태>/<제목_ID>/`에 요약·원문 문서를 만든다. */
@@ -83,7 +84,7 @@ export function ensureSessionFolder(state, config) {
   const s = { ...state };
   if (s.folder && fs.existsSync(path.join(s.projectDir, s.folder))) {
     // 예전 원문 이름이면 덧붙이기 전에 대화내용.md로 바꾼다(두 파일로 갈라지지 않게).
-    migrateDocNames(path.join(s.projectDir, s.folder), path.basename(s.folder));
+    migrateDocNames(path.join(s.projectDir, s.folder), path.basename(s.folder), s.sessionId);
     return s;
   }
   if (s.folder) s.folder = null; // 기록이 지워졌으면 현재 상태·제목으로 다시 만든다
@@ -119,7 +120,7 @@ export function syncFolder(state) {
   if (s.folder === want) {
     // 폴더는 그대로여도 예전 원문 이름(<제목>_<ID>_원문.md)이면 대화내용.md로 바꾼다.
     const dir = path.join(s.projectDir, s.folder);
-    if (fs.existsSync(dir)) migrateDocNames(dir, path.basename(s.folder));
+    if (fs.existsSync(dir)) migrateDocNames(dir, path.basename(s.folder), s.sessionId);
     return s;
   }
   const from = s.folder ? path.join(s.projectDir, s.folder) : null;
@@ -128,7 +129,7 @@ export function syncFolder(state) {
     const oldBase = path.basename(s.folder);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.renameSync(from, to);
-    migrateDocNames(to, oldBase);
+    migrateDocNames(to, oldBase, s.sessionId);
     s.folder = want;
   } else if (!from || !fs.existsSync(from)) {
     s.folder = want;

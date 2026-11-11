@@ -155,7 +155,7 @@ test('[실사용] 저장 경로가 바뀐 세션은 동기화 때 새 경로로 
   const m = loadState('mmmmmmmm-1111');
   fs.cpSync(path.join(m.projectDir, m.folder), path.join(oldDir, m.folder), { recursive: true });
   fs.rmSync(path.join(m.projectDir, m.folder), { recursive: true });
-  fs.appendFileSync(path.join(oldDir, m.folder, '요약.md'), '\n- 직접 남긴 메모 (source: manual)\n');
+  fs.appendFileSync(path.join(oldDir, m.folder, `summary_${m.sessionId.slice(0, 8)}.md`), '\n- 직접 남긴 메모 (source: manual)\n');
   saveState({ ...m, projectDir: oldDir });
   // n: 예전 경로가 없음(권한·삭제) → 원본으로 다시 만듦
   const n = loadState('nnnnnnnn-1111');

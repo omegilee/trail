@@ -22,11 +22,11 @@ test('INDEX: 계획·진행중만, 마지막활동 내림차순, 판정 열', ()
   const md = fs.readFileSync(path.join(dir, 'INDEX.md'), 'utf8');
   assert.ok(md.startsWith(`# Trail — ${path.basename(dir)}`));
   assert.ok(md.includes('| 상태 | 마지막 활동 | 세션 | 판정 |'));
-  const f2 = md.indexOf('[f2](planned/f2/요약.md)');
-  const f1 = md.indexOf('[f1](in-progress/f1/요약.md)');
+  const f2 = md.indexOf('[f2](planned/f2/summary_bbbbbbbb.md)');
+  const f1 = md.indexOf('[f1](in-progress/f1/summary_aaaaaaaa.md)');
   assert.ok(f2 > 0 && f1 > f2, '최근 활동이 위');
-  assert.ok(md.includes('| 계획 | 2026-11-11 09:00 | [f2](planned/f2/요약.md) | pr-watch: 리뷰 대기 |'));
-  assert.ok(md.includes('| 진행중 | 2026-11-10 15:40 | [f1](in-progress/f1/요약.md) | 기본 |'));
+  assert.ok(md.includes('| 계획 | 2026-11-11 09:00 | [f2](planned/f2/summary_bbbbbbbb.md) | pr-watch: 리뷰 대기 |'));
+  assert.ok(md.includes('| 진행중 | 2026-11-10 15:40 | [f1](in-progress/f1/summary_aaaaaaaa.md) | 기본 |'));
   for (const x of ['f3', 'f4', 'f5']) assert.ok(!md.includes(x), x);
 });
 

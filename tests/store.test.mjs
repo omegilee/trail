@@ -29,8 +29,8 @@ test('ensureSessionFolder가 상태 폴더에 summary·transcript 생성, 빈 �
   const dir = tmpDir();
   const s = ensureSessionFolder(mk(dir), loadConfig(tmpDir()));
   assert.equal(s.folder, 'in-progress/제목 없음_a1b2c3d4');
-  assert.equal(summaryPath(s), path.join(dir, 'in-progress/제목 없음_a1b2c3d4/요약.md'));
-  assert.equal(transcriptFilePath(s), path.join(dir, 'in-progress/제목 없음_a1b2c3d4/대화.md'));
+  assert.equal(summaryPath(s), path.join(dir, 'in-progress/제목 없음_a1b2c3d4/summary_a1b2c3d4.md'));
+  assert.equal(transcriptFilePath(s), path.join(dir, 'in-progress/제목 없음_a1b2c3d4/conversation_a1b2c3d4.md'));
   const summary = fs.readFileSync(summaryPath(s), 'utf8');
   assert.ok(summary.includes('# (요약 전)'));
   for (const h of ['## 요약', '## 룰 위반', '## 개선 내용', '## 결정 사항', '## 후속 작업']) assert.ok(!summary.includes(h), h);
@@ -44,8 +44,8 @@ test('상태 변경 시 폴더 이동, 파일 유지', () => {
   fs.appendFileSync(transcriptFilePath(s), 'hello');
   s = syncFolder({ ...s, status: 'done', customTitle: '로그인 수정' });
   assert.equal(s.folder, 'done/로그인 수정_a1b2c3d4');
-  assert.ok(fs.readFileSync(path.join(dir, s.folder, '대화.md'), 'utf8').endsWith('hello'));
-  assert.ok(fs.existsSync(path.join(dir, s.folder, '요약.md')));
+  assert.ok(fs.readFileSync(path.join(dir, s.folder, 'conversation_a1b2c3d4.md'), 'utf8').endsWith('hello'));
+  assert.ok(fs.existsSync(path.join(dir, s.folder, 'summary_a1b2c3d4.md')));
   assert.equal(fs.existsSync(path.join(dir, 'in-progress/제목 없음_a1b2c3d4')), false);
 });
 
@@ -103,11 +103,11 @@ test('예전 이름(summary.md·transcript.md·날짜 폴더)은 새 이름으�
   assert.equal(fs.readFileSync(transcriptFilePath(s), 'utf8'), '원문');
 });
 
-test('폴더 안 문서는 요약.md·대화.md, 원문 첫 줄은 # 대화', () => {
+test('폴더 안 문서는 summary_<해시>.md·conversation_<해시>.md, 원문 첫 줄은 # 대화', () => {
   const dir = tmpDir();
   const s = ensureSessionFolder(mk(dir), loadConfig(tmpDir()));
-  assert.equal(path.basename(transcriptFilePath(s)), '대화.md');
-  assert.equal(path.basename(summaryPath(s)), '요약.md');
+  assert.equal(path.basename(transcriptFilePath(s)), 'conversation_a1b2c3d4.md');
+  assert.equal(path.basename(summaryPath(s)), 'summary_a1b2c3d4.md');
   assert.equal(fs.readFileSync(transcriptFilePath(s), 'utf8'), '# 대화\n\n');
 });
 
@@ -115,11 +115,16 @@ test('예전 문서 이름(<제목>_<ID>.md, <제목>_<ID>_원문.md, 대화내�
   const dir = tmpDir();
   let s = ensureSessionFolder(mk(dir), loadConfig(tmpDir()));
   const folder = path.join(dir, s.folder);
-  fs.renameSync(path.join(folder, '대화.md'), path.join(folder, `${path.basename(folder)}_원문.md`));
-  fs.renameSync(path.join(folder, '요약.md'), path.join(folder, `${path.basename(folder)}.md`));
+  const NEW = ['conversation_a1b2c3d4.md', 'summary_a1b2c3d4.md'];
+  fs.renameSync(path.join(folder, NEW[0]), path.join(folder, `${path.basename(folder)}_원문.md`));
+  fs.renameSync(path.join(folder, NEW[1]), path.join(folder, `${path.basename(folder)}.md`));
   s = syncFolder(s);
-  assert.deepEqual(fs.readdirSync(folder).sort(), ['대화.md', '요약.md']);
-  fs.renameSync(path.join(folder, '대화.md'), path.join(folder, '대화내용.md'));
+  assert.deepEqual(fs.readdirSync(folder).sort(), NEW);
+  fs.renameSync(path.join(folder, NEW[0]), path.join(folder, '대화내용.md'));
   s = syncFolder(s);
-  assert.deepEqual(fs.readdirSync(folder).sort(), ['대화.md', '요약.md']);
+  assert.deepEqual(fs.readdirSync(folder).sort(), NEW);
+  fs.renameSync(path.join(folder, NEW[0]), path.join(folder, '대화.md'));
+  fs.renameSync(path.join(folder, NEW[1]), path.join(folder, '요약.md'));
+  s = syncFolder(s);
+  assert.deepEqual(fs.readdirSync(folder).sort(), NEW);
 });
