@@ -6,13 +6,11 @@ import { dataDir } from './paths.mjs';
  * @typedef {{
  *   sessionId:string, projectRoot:string, projectDir:string, folder:string|null,
  *   startedAt:string, lastActivity:string,
- *   session:'active'|'ended'|'interrupted',
- *   status:'planned'|'in-progress'|'done'|'closed', stage:string,
- *   statusSource:'auto'|'manual', statusReason:string|null, statusSetAt:string,
- *   work:{branch?:string, issue?:number, pr?:number, prUrl?:string, prState?:string}[],
- *   evidence:{id:string, at:string, value:string}[],
- *   newEvidenceAfterManual:boolean, transcriptPath:string, transcriptOffset:number,
- *   endReason:string|null, uncommitted:number, summary:'pending'|'done'|'failed'|null,
+ *   status:'planned'|'in-progress'|'dropped'|'done',
+ *   statusSource:'default'|'time'|'manual', statusBy:string|null, statusReason:string|null, statusSetAt:string,
+ *   transcriptPath:string, transcriptOffset:number,
+ *   summary:'pending'|'done'|'failed'|'stale'|null, summaryAt:string|null, summarizedMdBytes:number,
+ *   schedulerPid:number|null, scheduledAt:string|null,
  *   title:string|null, customTitle:string|null, aiTitle:string|null
  * }} State
  */
@@ -30,18 +28,32 @@ export function newState({ sessionId, projectRoot, projectDir, startedAt, transc
   return {
     sessionId, projectRoot, projectDir, folder: null,
     startedAt, lastActivity: startedAt,
-    session: 'active', status: 'closed', stage: 'none',
-    statusSource: 'auto', statusReason: null, statusSetAt: startedAt,
-    work: [], evidence: [], newEvidenceAfterManual: false,
+    status: 'in-progress', statusSource: 'default', statusBy: null, statusReason: null, statusSetAt: startedAt,
     transcriptPath: transcriptPath || '', transcriptOffset: 0,
-    endReason: null, uncommitted: 0, summary: null, title: null, customTitle: null, aiTitle: null,
+    summary: null, summaryAt: null, summarizedMdBytes: 0,
+    schedulerPid: null, scheduledAt: null,
+    title: null, customTitle: null, aiTitle: null,
   };
+}
+
+const V1_FIELDS = ['stage', 'work', 'evidence', 'session', 'endReason', 'uncommitted', 'newEvidenceAfterManual', 'currentBranch', 'slug'];
+
+/** v1 상태(증거·단계·세션 상태)를 v2 형식으로 옮긴다. 이미 v2면 빠진 필드만 채운다. */
+export function normalizeState(raw) {
+  const s = { ...raw };
+  for (const k of V1_FIELDS) delete s[k];
+  if (s.status === 'closed') s.status = 'dropped';
+  if (s.statusSource === 'auto' || !s.statusSource) s.statusSource = 'default';
+  const defaults = { statusBy: null, statusReason: null, summary: null, summaryAt: null, summarizedMdBytes: 0,
+    schedulerPid: null, scheduledAt: null, title: null, customTitle: null, aiTitle: null, transcriptOffset: 0, folder: null };
+  for (const [k, v] of Object.entries(defaults)) if (s[k] === undefined) s[k] = v;
+  return s;
 }
 
 /** @returns {State|null} */
 export function loadState(sessionId) {
   try {
-    return JSON.parse(fs.readFileSync(stateFile(sessionId), 'utf8'));
+    return normalizeState(JSON.parse(fs.readFileSync(stateFile(sessionId), 'utf8')));
   } catch {
     return null;
   }
