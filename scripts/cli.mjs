@@ -4,22 +4,21 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.mjs';
 import { findProjectRoot, resolveProjectDir } from './lib/project.mjs';
 import { listStates, loadState, withLock } from './lib/state.mjs';
-import { setManual, STATUSES } from './lib/classify.mjs';
+import { parseStatus, setStatus } from './lib/status.mjs';
 import { persist, refreshIndex } from './lib/session.mjs';
 import { summaryPath } from './lib/store.mjs';
 import { formatEntry, validateRuleId, appendEntry } from './lib/entries.mjs';
-import { refreshProject } from './lib/refresh.mjs';
-import { summarizeSession } from './lib/summary.mjs';
+import { summarizeSession, hasPending } from './lib/summary.mjs';
 import { STATUS_LABEL } from './lib/index-md.mjs';
 import { nowLocal } from './lib/paths.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const USAGE = `사용법:
-  trail status <planned|in-progress|done|closed|auto> [사유] [--session <ID 앞부분|폴더>]
+  trail status <계획|진행중|중단|완료|auto> [사유] [--by <호출자>] [--session <ID 앞부분|폴더>]
   trail note <타입> <내용> [--rule <ID>] [--severity <critical|high|medium|low>] [--file <경로>] [--session ...]
   trail summarize [--session ...]
-  trail refresh
+  trail sync
   trail init`;
 
 function parseArgs(argv) {
@@ -41,7 +40,7 @@ function context(cwd) {
 
 /**
  * --session이 있으면 ID 앞부분·폴더 이름으로, 없으면 SessionStart가 내보낸 TRAIL_SESSION_ID,
- * 그것도 없으면 가장 최근에 활동한 active 세션.
+ * 그것도 없으면 가장 최근에 활동한 세션.
  */
 function findSession(projectDir, ref) {
   const all = listStates();
@@ -50,7 +49,7 @@ function findSession(projectDir, ref) {
   // 이 Bash가 속한 세션. cd로 다른 저장소에 들어가 있어도 이 세션을 가리킨다.
   const current = process.env.TRAIL_SESSION_ID && all.find(s => s.sessionId === process.env.TRAIL_SESSION_ID);
   if (current) return current;
-  return states.filter(s => s.session === 'active')
+  return states
     .sort((a, b) => (b.lastActivity || '').localeCompare(a.lastActivity || ''))[0] || null;
 }
 
@@ -58,14 +57,15 @@ const fail = out => ({ code: 1, out });
 const NO_SESSION = '활성 세션을 찾지 못했습니다. --session으로 지정하세요.';
 
 async function cmdStatus({ pos, opt }, ctx) {
-  const status = pos[1];
-  if (status !== 'auto' && !STATUSES.includes(status)) return fail(USAGE);
+  const status = parseStatus(pos[1]);
+  if (!status) return fail(USAGE);
   const target = findSession(ctx.projectDir, opt.session);
   if (!target) return fail(NO_SESSION);
   const reason = pos.slice(2).join(' ') || null;
   let s;
   await withLock(target.sessionId, async () => {
-    s = persist(setManual(loadState(target.sessionId), status, reason, nowLocal()), loadConfig(target.projectRoot));
+    const config = loadConfig(target.projectRoot);
+    s = persist(setStatus(loadState(target.sessionId), status, reason, opt.by || null, nowLocal(), config.timing), config);
   });
   refreshIndex(target.projectDir);
   const how = status === 'auto' ? '자동 판정으로 되돌렸습니다' : `${STATUS_LABEL[status]}(으)로 지정했습니다`;
@@ -97,14 +97,18 @@ async function cmdNote({ pos, opt }, ctx) {
 async function cmdSummarize({ opt }, ctx) {
   const s = findSession(ctx.projectDir, opt.session);
   if (!s) return fail(NO_SESSION);
-  const ok = await summarizeSession(s.sessionId);
+  const ok = await summarizeSession(s.sessionId, { full: true });
   const after = loadState(s.sessionId);
   return ok ? { code: 0, out: `요약했습니다: ${after.title} · ${after.folder}` } : fail('요약에 실패했습니다. 요약 문서의 요약: 실패 속성을 확인하세요.');
 }
 
-async function cmdRefresh(_args, ctx) {
-  const n = await refreshProject(ctx.projectDir);
-  return { code: 0, out: `PR 상태를 갱신했습니다. 상태가 바뀐 세션 ${n}개.` };
+/** 프로젝트에서 요약이 밀린 세션을 차례로 증분 요약한다(Obsidian에서만 볼 때 최신으로 맞추기). */
+async function cmdSync(_args, ctx) {
+  let n = 0;
+  for (const s of listStates().filter(x => x.projectDir === ctx.projectDir && hasPending(x))) {
+    if (await summarizeSession(s.sessionId)) n++;
+  }
+  return { code: 0, out: `밀린 요약 ${n}개를 갱신했습니다.` };
 }
 
 function cmdInit(_args, cwd) {
@@ -121,7 +125,7 @@ export async function main(argv, cwd) {
   const args = parseArgs(argv);
   const cmd = args.pos[0];
   if (cmd === 'init') return cmdInit(args, cwd);
-  const handlers = { status: cmdStatus, note: cmdNote, summarize: cmdSummarize, refresh: cmdRefresh };
+  const handlers = { status: cmdStatus, note: cmdNote, summarize: cmdSummarize, sync: cmdSync };
   if (!handlers[cmd]) return fail(USAGE);
   const ctx = context(cwd);
   if (!ctx.config.enabled) return fail('이 프로젝트는 .claude/trail.yaml에서 Trail이 꺼져 있습니다.');

@@ -10,10 +10,17 @@
 # 저장소 안 프로젝트 폴더 이름 (기본: git 루트 폴더 이름)
 # project: my-app
 
-# 요약: auto면 세션이 끝날 때 claude -p로 자동 요약, manual이면 /trail:summarize로만
+# 요약: auto면 대화가 있을 때 최대 interval_minutes분마다 자동 갱신, manual이면 /trail:summarize로만
+# (전역 기본값은 `claude plugin configure trail`로 바꿀 수 있고, 여기 값이 전역보다 우선)
 # summary:
 #   mode: auto
 #   model: claude-haiku-5-5
+#   interval_minutes: 10
+
+# 작업 상태 시간 규칙: 마지막 활동 후 무활동 일수
+# timing:
+#   idle_drop_days: 3   # 중단
+#   idle_done_days: 7   # 완료
 
 # 섹션 타입: 기본 4개(rule-violation, improvement, decision, follow-up)에 추가하거나 라벨을 바꿈
 # types:

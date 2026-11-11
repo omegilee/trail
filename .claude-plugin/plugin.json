@@ -1,5 +1,42 @@
 {
   "name": "trail",
-  "version": "0.1.1",
-  "description": "세션 대화·상태를 Markdown으로 기록·분류"
+  "version": "0.2.0",
+  "description": "세션 대화·상태를 Markdown으로 기록·분류",
+  "userConfig": {
+    "summary_model": {
+      "type": "string",
+      "title": "요약 모델",
+      "description": "세션 요약에 쓸 모델. 기본 claude-haiku-5-5(가장 저렴). 프로젝트 .claude/trail.yaml의 summary.model이 우선합니다.",
+      "default": "claude-haiku-5-5",
+      "required": false
+    },
+    "summary_interval_minutes": {
+      "type": "number",
+      "title": "요약 갱신 주기(분)",
+      "description": "대화가 있을 때 최대 N분마다 한 번 요약을 갱신합니다. 기본 10.",
+      "default": 10,
+      "required": false
+    },
+    "summary_mode": {
+      "type": "string",
+      "title": "요약 모드",
+      "description": "auto: 자동 갱신, manual: /trail:summarize로만. 기본 auto.",
+      "default": "auto",
+      "required": false
+    },
+    "idle_drop_days": {
+      "type": "number",
+      "title": "중단까지 무활동 일수",
+      "description": "마지막 활동 후 이 일수가 지나면 상태를 중단으로 바꿉니다. 기본 3.",
+      "default": 3,
+      "required": false
+    },
+    "idle_done_days": {
+      "type": "number",
+      "title": "완료까지 무활동 일수",
+      "description": "마지막 활동 후 이 일수가 지나면 상태를 완료로 바꿉니다. 기본 7.",
+      "default": 7,
+      "required": false
+    }
+  }
 }

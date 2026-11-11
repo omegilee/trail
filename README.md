@@ -1,6 +1,6 @@
 # Trail
 
-Claude Code 세션의 대화 원문·요약·상태를 Markdown으로 기록하는 플러그인입니다. 이슈·브랜치·커밋·PR을 증거로 세션을 **계획·진행중·완료·종료**로 자동 분류합니다.
+Claude Code 세션의 대화 원문·요약·작업 상태를 Markdown으로 기록하는 플러그인입니다. 요약은 대화가 있을 때 최대 10분마다 증분 갱신되고, 작업 상태(**계획·진행중·중단·완료**)는 시간 규칙과 명시적 지정으로 정해집니다.
 
 ## 설치
 
@@ -10,16 +10,16 @@ Claude Code 세션의 대화 원문·요약·상태를 Markdown으로 기록하�
 claude --plugin-dir /path/to/trail
 ```
 
-마켓플레이스에 올린 뒤에는 `/plugin install trail --marketplace <owner>/<repo>`로 설치합니다. Node.js 18 이상과, PR 상태 확인을 위한 `gh`(인증된 상태)가 필요합니다.
+마켓플레이스에 올린 뒤에는 `/plugin install trail --marketplace <owner>/<repo>`로 설치합니다. Node.js 18 이상이 필요합니다.
 
 ## 기록 위치
 
 ```
 ~/trail/<project>/
-├── INDEX.md                 # 진행중·계획 세션, 브랜치별로 묶음
-├── planned/ in-progress/ done/ closed/
+├── INDEX.md                 # 진행중·계획 세션, 최근 활동순
+├── planned/ in-progress/ dropped/ done/
 │   └── 로그인 수정_a1b2c3d4/          # <세션 제목>_<세션ID 앞 8자리>
-│       ├── 로그인 수정_a1b2c3d4.md      # 요약: 상태·단계·브랜치·PR·증거(한글 속성) + 요약 + 섹션 항목
+│       ├── 로그인 수정_a1b2c3d4.md      # 요약: 상태·판정·요약시각(한글 속성) + 요약 + 섹션 항목
 │       └── 로그인 수정_a1b2c3d4_원문.md # 대화 원문
 ```
 
@@ -27,11 +27,13 @@ claude --plugin-dir /path/to/trail
 
 | 명령 | 설명 |
 |---|---|
-| `/trail:status <planned\|in-progress\|done\|closed\|auto> [사유]` | 상태 직접 지정 / 자동 판정으로 복귀 |
+| `/trail:status <계획\|진행중\|중단\|완료\|auto> [사유] [--by 호출자]` | 작업 상태 직접 지정 / 자동으로 복귀 |
 | `/trail:note <타입> <내용>` | 섹션 항목 추가 (`--rule`, `--severity`, `--file`) |
-| `/trail:summarize` | 요약 생성·재생성 |
-| `/trail:refresh` | PR 상태 재조회, INDEX 갱신 |
+| `/trail:summarize` | 원문 전체로 요약 다시 만들기 |
+| `/trail:sync` | 이 프로젝트의 밀린 요약 모두 갱신 |
 | `/trail:init` | `.claude/trail.yaml` 템플릿 생성 |
+
+요약 모델·주기·무활동 일수 같은 전역 기본값은 `claude plugin configure trail`로 바꿉니다.
 
 프로젝트별 설정·타입·룰 ID는 [GUIDE.md](GUIDE.md)를 보세요.
 

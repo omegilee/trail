@@ -6,9 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { main } from '../scripts/cli.mjs';
 import { openSession, persist } from '../scripts/lib/session.mjs';
-import { applyEvidence } from '../scripts/lib/classify.mjs';
 import { loadState, saveState } from '../scripts/lib/state.mjs';
-import { summaryPath } from '../scripts/lib/store.mjs';
+import { summaryPath, transcriptFilePath } from '../scripts/lib/store.mjs';
 import { parseDoc } from '../scripts/lib/frontmatter.mjs';
 import { tmpDir, useDataDir, writeFile, makeGitRepo } from './helpers.mjs';
 
@@ -20,11 +19,9 @@ beforeEach(() => {
   writeFile(path.join(repo, '.claude/trail.yaml'), `storage: ${tmpDir()}\nsummary:\n  mode: manual\n`);
 });
 
-function startSession(id = 'a1b2c3d4-0000', evs = []) {
+function startSession(id = 'a1b2c3d4-0000') {
   const o = openSession({ session_id: id, cwd: repo, transcript_path: '' });
-  let s = applyEvidence(o.state, evs, '2026-11-10T15:00:00');
-  s = persist(s, o.config);
-  return s;
+  return persist(o.state, o.config);
 }
 
 test('status done → done 폴더, (수동) 사유 기록', async () => {
@@ -37,11 +34,31 @@ test('status done → done 폴더, (수동) 사유 기록', async () => {
   assert.equal(parseDoc(fs.readFileSync(summaryPath(s), 'utf8')).data.판정, '수동');
 });
 
-test('status auto → 증거로 재판정', async () => {
-  startSession('a1b2c3d4-0000', [{ id: 'E3', value: 'b', branch: 'b' }]);
-  await main(['status', 'closed'], repo);
+test('status auto → 기본·시간 규칙으로 복귀', async () => {
+  startSession();
+  await main(['status', '계획'], repo);
   const r = await main(['status', 'auto'], repo);
-  assert.equal(r.code, 0);
+  assert.equal(r.code, 0, r.out);
+  const s = loadState('a1b2c3d4-0000');
+  assert.deepEqual([s.status, s.statusSource], ['in-progress', 'default']);
+  assert.ok(s.folder.startsWith('in-progress/'));
+});
+
+test('status 중단 사유 --by → dropped 폴더, 판정은 호출자 이름', async () => {
+  startSession();
+  const r = await main(['status', '중단', '방향', '바뀜', '--by', 'pr-watch'], repo);
+  assert.equal(r.code, 0, r.out);
+  const s = loadState('a1b2c3d4-0000');
+  assert.deepEqual([s.status, s.statusBy, s.statusReason], ['dropped', 'pr-watch', '방향 바뀜']);
+  assert.ok(s.folder.startsWith('dropped/'));
+  assert.equal(parseDoc(fs.readFileSync(summaryPath(s), 'utf8')).data.판정, 'pr-watch');
+});
+
+test('status 완료와 done 모두 허용', async () => {
+  startSession();
+  assert.equal((await main(['status', '완료'], repo)).code, 0);
+  assert.equal(loadState('a1b2c3d4-0000').status, 'done');
+  assert.equal((await main(['status', 'in-progress'], repo)).code, 0);
   assert.equal(loadState('a1b2c3d4-0000').status, 'in-progress');
 });
 
@@ -52,7 +69,7 @@ test('--session으로 지난 세션 지정 (ID 앞부분)', async () => {
   const r = await main(['status', 'planned', '--session', 'bbbbbbbb'], repo);
   assert.equal(r.code, 0, r.out);
   assert.equal(loadState('bbbbbbbb-1').status, 'planned');
-  assert.equal(loadState('aaaaaaaa-1').status, 'closed');
+  assert.equal(loadState('aaaaaaaa-1').status, 'in-progress');
 });
 
 test('현재 세션은 가장 최근 활동한 active 세션', async () => {
@@ -75,7 +92,7 @@ test('TRAIL_SESSION_ID가 있으면 그 세션이 현재 세션', async () => {
     delete process.env.TRAIL_SESSION_ID;
   }
   assert.equal(loadState('bbbbbbbb-1').status, 'planned');
-  assert.equal(loadState('aaaaaaaa-1').status, 'closed');
+  assert.equal(loadState('aaaaaaaa-1').status, 'in-progress');
 });
 
 test('CLAUDE_PLUGIN_DATA가 없으면 TRAIL_DATA_DIR을 데이터 폴더로 씀', async () => {
@@ -137,11 +154,24 @@ test('init 두 번째는 덮어쓰지 않음', async () => {
   assert.ok(fs.readFileSync(f, 'utf8').endsWith('enabled: false\n'));
 });
 
-test('refresh는 바뀐 세션 수를 알려줌', async () => {
+test('refresh는 없어진 명령(code 1 사용법)', async () => {
   startSession();
   const r = await main(['refresh'], repo);
-  assert.equal(r.code, 0);
-  assert.match(r.out, /0개/);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /사용법/);
+});
+
+test('sync → 밀린 세션만 요약하고 개수 출력', async () => {
+  process.env.PATH = `${path.join(root, 'tests/fixtures/bin')}:${process.env.PATH}`;
+  process.env.FAKE_CLAUDE_OUT = JSON.stringify({ title: '동기화', summary: '요약됨', entries: {} });
+  const a = startSession('aaaaaaaa-1');
+  startSession('bbbbbbbb-1');
+  fs.appendFileSync(transcriptFilePath(a), '### 사용자 · 10:00\n\n질문\n');
+  const r = await main(['sync'], repo);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /밀린 요약 1개/);
+  assert.equal(loadState('aaaaaaaa-1').summary, 'done');
+  assert.equal(loadState('bbbbbbbb-1').summary, null);
 });
 
 test('bin/trail 실행 파일이 CLI를 호출', () => {
@@ -162,6 +192,6 @@ test('[리뷰] TRAIL_SESSION_ID가 다른 프로젝트 세션이면 그 세션�
   } finally {
     delete process.env.TRAIL_SESSION_ID;
   }
-  assert.equal(loadState('aaaaaaaa-1').status, 'closed');
+  assert.equal(loadState('aaaaaaaa-1').status, 'in-progress');
   assert.equal(loadState('cccccccc-1').status, 'done');
 });
