@@ -1,0 +1,102 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig } from './config.mjs';
+import { findProjectRoot } from './project.mjs';
+import { newState, loadState, withLock } from './state.mjs';
+import { projectDirFor, persist } from './session.mjs';
+import { captureTranscript } from './capture.mjs';
+import { applyTimeRules } from './status.mjs';
+import { nowLocal } from './paths.mjs';
+
+/** Claude Code가 대화 기록 폴더 이름을 만드는 규칙: 영숫자가 아닌 문자는 '-'. */
+export const encodeProjectPath = p => p.replace(/[^A-Za-z0-9]/g, '-');
+
+export function claudeProjectsDir() {
+  return path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects');
+}
+
+/**
+ * Claude Code가 남긴 대화 기록(.jsonl) 목록. projectRoot가 있으면 그 프로젝트(와 하위 폴더에서 연 세션)만.
+ * @returns {string[]}
+ */
+export function listTranscripts({ projectRoot } = {}) {
+  const base = claudeProjectsDir();
+  let dirs = [];
+  try {
+    dirs = fs.readdirSync(base, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
+  } catch {
+    return [];
+  }
+  if (projectRoot) {
+    const enc = encodeProjectPath(projectRoot);
+    dirs = dirs.filter(d => d === enc || d.startsWith(`${enc}-`));
+  }
+  const files = [];
+  for (const d of dirs) {
+    try {
+      for (const f of fs.readdirSync(path.join(base, d))) if (f.endsWith('.jsonl')) files.push(path.join(base, d, f));
+    } catch { /* 읽을 수 없는 폴더 */ }
+  }
+  return files;
+}
+
+/** 대화 기록에서 작업 폴더(cwd), 첫 시각, 마지막 대화 시각을 읽는다. */
+function scan(file) {
+  let cwd = null;
+  let first = null;
+  let last = null;
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    let o;
+    try {
+      o = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!cwd && typeof o.cwd === 'string') cwd = o.cwd;
+    if (!first && o.timestamp) first = o.timestamp;
+    if ((o.type === 'user' || o.type === 'assistant') && o.timestamp) last = o.timestamp;
+  }
+  return { cwd, first, last };
+}
+
+/**
+ * 대화 기록 하나를 Trail 기록으로 가져오거나(없으면), 늘어난 대화를 이어서 옮긴다.
+ * 대화가 없는 기록, 사라진 작업 폴더, Trail이 꺼진 프로젝트는 건너뛴다(null).
+ * @returns {Promise<{id:string, projectDir:string, created:boolean}|null>}
+ */
+export async function importTranscript(file, { now = new Date(), rootCache = new Map() } = {}) {
+  const id = path.basename(file, '.jsonl');
+  let info;
+  try {
+    info = scan(file);
+  } catch {
+    return null;
+  }
+  if (!info.cwd || !fs.existsSync(info.cwd)) return null;
+  if (!rootCache.has(info.cwd)) rootCache.set(info.cwd, findProjectRoot(info.cwd));
+  const projectRoot = rootCache.get(info.cwd);
+  const config = loadConfig(projectRoot);
+  if (!config.enabled) return null;
+
+  return withLock(id, async () => {
+    let s = loadState(id);
+    const had = Boolean(s?.folder);
+    if (!s) {
+      s = newState({
+        sessionId: id, projectRoot, projectDir: projectDirFor(projectRoot, config),
+        startedAt: nowLocal(new Date(info.first || Date.now())), transcriptPath: file,
+      });
+    }
+    if (!s.transcriptPath) s.transcriptPath = file;
+    s = captureTranscript(s, config);
+    if (!s.folder) return null; // 옮길 대화가 없음
+    if (info.last) {
+      const last = nowLocal(new Date(info.last));
+      if (!s.lastActivity || last > s.lastActivity) s.lastActivity = last;
+    }
+    s = persist(applyTimeRules(s, now, config.timing), config);
+    return { id, projectDir: s.projectDir, created: !had };
+  });
+}

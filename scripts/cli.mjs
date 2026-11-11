@@ -10,6 +10,7 @@ import { summaryPath } from './lib/store.mjs';
 import { formatEntry, validateRuleId, appendEntry } from './lib/entries.mjs';
 import { summarizeSession, hasPending } from './lib/summary.mjs';
 import { runExclusive } from './lib/schedule.mjs';
+import { listTranscripts, importTranscript } from './lib/importer.mjs';
 import { STATUS_LABEL } from './lib/index-md.mjs';
 import { nowLocal } from './lib/paths.mjs';
 
@@ -19,15 +20,19 @@ const USAGE = `사용법:
   trail status <계획|진행중|중단|완료|auto> [사유] [--by <호출자>] [--session <ID 앞부분|폴더>]
   trail note <타입> <내용> [--rule <ID>] [--severity <critical|high|medium|low>] [--file <경로>] [--session ...]
   trail summarize [--session ...]
-  trail sync
+  trail sync [--all] [--no-summary]
   trail init`;
+
+const BOOLEAN_FLAGS = new Set(['all', 'no-summary']);
 
 function parseArgs(argv) {
   const pos = [];
   const opt = {};
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith('--') && i + 1 < argv.length) opt[argv[i].slice(2)] = argv[++i];
-    else pos.push(argv[i]);
+    const a = argv[i];
+    if (a.startsWith('--') && BOOLEAN_FLAGS.has(a.slice(2))) opt[a.slice(2)] = true;
+    else if (a.startsWith('--') && i + 1 < argv.length) opt[a.slice(2)] = argv[++i];
+    else pos.push(a);
   }
   return { pos, opt };
 }
@@ -112,14 +117,33 @@ async function cmdSummarize({ opt }, ctx) {
 }
 
 /** 프로젝트에서 요약이 밀린 세션을 차례로 증분 요약한다(Obsidian에서만 볼 때 최신으로 맞추기). */
-async function cmdSync(_args, ctx) {
-  let n = 0;
-  for (const s of listStates().filter(x => x.projectDir === ctx.projectDir && hasPending(x))) {
-    let ok = false;
-    await runExclusive(s.sessionId, async () => { ok = await summarizeSession(s.sessionId); });
-    if (ok) n++;
+/**
+ * 세션 목록 동기화: Claude Code가 남긴 대화 기록을 훑어 Trail에 없는 세션은 가져오고,
+ * 덜 옮겨진 대화는 이어서 옮긴 뒤, 밀린 요약을 갱신한다.
+ * --all: 모든 프로젝트, --no-summary: 요약(LLM 호출) 건너뜀.
+ */
+async function cmdSync({ opt }, ctx) {
+  const all = Boolean(opt.all);
+  const rootCache = new Map();
+  const touched = new Set();
+  let created = 0;
+  for (const file of listTranscripts(all ? {} : { projectRoot: ctx.projectRoot })) {
+    const r = await importTranscript(file, { rootCache });
+    if (!r) continue;
+    touched.add(r.projectDir);
+    if (r.created) created++;
   }
-  return { code: 0, out: `밀린 요약 ${n}개를 갱신했습니다.` };
+  for (const dir of touched) refreshIndex(dir);
+  let n = 0;
+  if (!opt['no-summary']) {
+    for (const s of listStates().filter(x => (all || x.projectDir === ctx.projectDir) && hasPending(x))) {
+      let ok = false;
+      await runExclusive(s.sessionId, async () => { ok = await summarizeSession(s.sessionId); });
+      if (ok) n++;
+    }
+  }
+  const summaryNote = opt['no-summary'] ? '요약은 건너뛰었습니다(--no-summary).' : `밀린 요약 ${n}개를 갱신했습니다.`;
+  return { code: 0, out: `새로 가져온 세션 ${created}개, ${summaryNote}` };
 }
 
 function cmdInit(_args, cwd) {
