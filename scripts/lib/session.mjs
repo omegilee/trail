@@ -6,8 +6,29 @@ import { ensureSessionFolder, syncFolder, writeFrontmatter } from './store.mjs';
 import { writeIndex } from './index-md.mjs';
 import { applyTimeRules } from './status.mjs';
 import { hasPending } from './summary.mjs';
-import { isAlive, runSummaryNow } from './schedule.mjs';
+import { hasLiveSchedule, runSummaryNow } from './schedule.mjs';
+
+const MAX_CATCH_UP = 3;
 import { nowLocal } from './paths.mjs';
+import { logError } from './hookio.mjs';
+import fs from 'node:fs';
+import { transcriptFilePath } from './store.mjs';
+
+/**
+ * v1 세션 이전 마무리: 요약이 끝나 있던 세션은 지금 원문까지 반영된 것으로 보고(업그레이드 직후 대량 재요약 방지),
+ * 이전 표시를 지운다.
+ */
+function finishV1Migration(s) {
+  const out = { ...s };
+  if (out.v1SummaryDone) {
+    try {
+      out.summarizedMdBytes = fs.statSync(transcriptFilePath(out)).size;
+    } catch { /* 원문 없음 */ }
+  }
+  delete out.migratedFromV1;
+  delete out.v1SummaryDone;
+  return out;
+}
 
 /**
  * 훅 입력으로 세션 상태와 설정을 연다. 설정에서 꺼진 프로젝트면 null.
@@ -59,16 +80,21 @@ export function refreshIndex(projectDir) {
 export async function sweepProject(projectDir, timing, now = new Date()) {
   let n = 0;
   for (const candidate of listStates().filter(s => s.projectDir === projectDir)) {
-    await withLock(candidate.sessionId, async () => {
-      const s = loadState(candidate.sessionId);
-      if (!s) return;
-      const next = applyTimeRules(s, now, timing);
-      if (next === s) return;
-      const moved = syncFolder(next);
-      writeFrontmatter(moved);
-      saveState(moved);
-      n++;
-    });
+    try {
+      await withLock(candidate.sessionId, async () => {
+        const s = loadState(candidate.sessionId);
+        if (!s) return;
+        const next = applyTimeRules(s, now, timing);
+        if (next === s && !s.migratedFromV1) return;
+        let moved = syncFolder(next);
+        if (moved.migratedFromV1) moved = finishV1Migration(moved);
+        writeFrontmatter(moved);
+        saveState(moved);
+        n++;
+      });
+    } catch (err) {
+      logError('sweep', err); // 다른 세션의 잠금이 남아 있어도 시작 처리를 계속한다
+    }
   }
   return n;
 }
@@ -82,7 +108,8 @@ export function catchUpPending(projectDir) {
   for (const s of listStates()) {
     if (s.projectDir !== projectDir || !hasPending(s)) continue;
     if (loadConfig(s.projectRoot).summary.mode === 'manual') continue;
-    if (s.scheduledAt && isAlive(s.schedulerPid)) continue;
+    if (hasLiveSchedule(s)) continue;
+    if (n >= MAX_CATCH_UP) break; // 한 번에 너무 많은 요약을 띄우지 않음(나머지는 다음 시작 때)
     runSummaryNow(s.sessionId);
     n++;
   }

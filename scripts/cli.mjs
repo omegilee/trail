@@ -9,6 +9,7 @@ import { persist, refreshIndex } from './lib/session.mjs';
 import { summaryPath } from './lib/store.mjs';
 import { formatEntry, validateRuleId, appendEntry } from './lib/entries.mjs';
 import { summarizeSession, hasPending } from './lib/summary.mjs';
+import { runExclusive } from './lib/schedule.mjs';
 import { STATUS_LABEL } from './lib/index-md.mjs';
 import { nowLocal } from './lib/paths.mjs';
 
@@ -45,7 +46,13 @@ function context(cwd) {
 function findSession(projectDir, ref) {
   const all = listStates();
   const states = all.filter(s => s.projectDir === projectDir);
-  if (ref) return states.find(s => s.sessionId.startsWith(ref) || (s.folder && path.basename(s.folder) === ref)) || null;
+  if (ref) {
+    // 세션 ID는 프로젝트와 상관없이 찾는다(다른 플러그인의 훅이 다른 cwd에서 부를 수 있음). 폴더 이름은 현재 프로젝트에서.
+    return all.find(s => s.sessionId === ref)
+      || all.find(s => ref.length >= 8 && s.sessionId.startsWith(ref))
+      || states.find(s => s.sessionId.startsWith(ref) || (s.folder && path.basename(s.folder) === ref))
+      || null;
+  }
   // 이 Bash가 속한 세션. cd로 다른 저장소에 들어가 있어도 이 세션을 가리킨다.
   const current = process.env.TRAIL_SESSION_ID && all.find(s => s.sessionId === process.env.TRAIL_SESSION_ID);
   if (current) return current;
@@ -97,7 +104,9 @@ async function cmdNote({ pos, opt }, ctx) {
 async function cmdSummarize({ opt }, ctx) {
   const s = findSession(ctx.projectDir, opt.session);
   if (!s) return fail(NO_SESSION);
-  const ok = await summarizeSession(s.sessionId, { full: true });
+  let ok = false;
+  const ran = await runExclusive(s.sessionId, async () => { ok = await summarizeSession(s.sessionId, { full: true }); });
+  if (!ran) return fail('이 세션의 요약이 이미 실행 중입니다. 잠시 뒤 다시 실행하세요.');
   const after = loadState(s.sessionId);
   return ok ? { code: 0, out: `요약했습니다: ${after.title} · ${after.folder}` } : fail('요약에 실패했습니다. 요약 문서의 요약: 실패 속성을 확인하세요.');
 }
@@ -106,7 +115,9 @@ async function cmdSummarize({ opt }, ctx) {
 async function cmdSync(_args, ctx) {
   let n = 0;
   for (const s of listStates().filter(x => x.projectDir === ctx.projectDir && hasPending(x))) {
-    if (await summarizeSession(s.sessionId)) n++;
+    let ok = false;
+    await runExclusive(s.sessionId, async () => { ok = await summarizeSession(s.sessionId); });
+    if (ok) n++;
   }
   return { code: 0, out: `밀린 요약 ${n}개를 갱신했습니다.` };
 }
@@ -128,6 +139,7 @@ export async function main(argv, cwd) {
   const handlers = { status: cmdStatus, note: cmdNote, summarize: cmdSummarize, sync: cmdSync };
   if (!handlers[cmd]) return fail(USAGE);
   const ctx = context(cwd);
-  if (!ctx.config.enabled) return fail('이 프로젝트는 .claude/trail.yaml에서 Trail이 꺼져 있습니다.');
+  const byId = Boolean(args.opt.session || process.env.TRAIL_SESSION_ID);
+  if (!ctx.config.enabled && !byId) return fail('이 프로젝트는 .claude/trail.yaml에서 Trail이 꺼져 있습니다.');
   return handlers[cmd](args, ctx);
 }

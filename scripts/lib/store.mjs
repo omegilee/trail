@@ -78,7 +78,7 @@ export function ensureSessionFolder(state, config) {
   if (!fs.existsSync(transcriptFilePath(s))) {
     fs.writeFileSync(transcriptFilePath(s), TRANSCRIPT_HEADER);
     // 머리글은 요약할 대화가 아니므로 이미 반영된 것으로 본다.
-    s.summarizedMdBytes = Math.max(s.summarizedMdBytes || 0, Buffer.byteLength(TRANSCRIPT_HEADER));
+    s.summarizedMdBytes = Buffer.byteLength(TRANSCRIPT_HEADER);
   }
   return s;
 }

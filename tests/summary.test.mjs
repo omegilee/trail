@@ -145,7 +145,7 @@ test('증분: 2회차에는 이전 요약과 새 원문만 보내고, 반영 위
   const body = parseDoc(fs.readFileSync(summaryPath(s), 'utf8')).body;
   assert.ok(body.includes('리다이렉트를 합치고 테스트를 추가했다.'));
   assert.ok(body.includes('## 후속 작업\n\n- 문서화 (source: llm)'));
-  assert.ok(!body.includes('## 룰 위반'), '결과 목록에 없는 LLM 항목 섹션은 사라짐(LLM이 합치거나 축약)');
+  assert.ok(body.includes('## 룰 위반'), '결과에 없는 섹션의 기존 LLM 항목은 유지(리뷰 I4)');
 });
 
 test('새 원문이 없으면 LLM을 부르지 않고 true', async () => {

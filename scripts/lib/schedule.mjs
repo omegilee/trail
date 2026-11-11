@@ -19,6 +19,19 @@ export function isAlive(pid) {
   }
 }
 
+const STALE_SCHEDULE_MS = 5 * 60 * 1000;
+
+/**
+ * 살아 있는 예약인가. 예약 시각이 5분 넘게 지났으면 pid가 살아 있어도
+ * 재부팅·크래시 뒤 다른 프로세스가 재사용한 pid로 보고 무시한다.
+ */
+export function hasLiveSchedule(s, now = Date.now()) {
+  if (!s?.scheduledAt || !s.schedulerPid) return false;
+  const due = new Date(s.scheduledAt).getTime();
+  if (!Number.isFinite(due) || now > due + STALE_SCHEDULE_MS) return false;
+  return isAlive(s.schedulerPid);
+}
+
 /** 분리된 백그라운드 프로세스로 실행하고 기다리지 않는다. 앱이 꺼져도 계속 실행된다. */
 function launch(script, args) {
   const child = spawn(process.execPath, [path.join(scriptsDir, script), ...args], {
@@ -38,7 +51,7 @@ export async function ensureScheduled(sessionId, now = new Date()) {
     if (!s) return false;
     const config = loadConfig(s.projectRoot);
     if (config.summary.mode === 'manual') return false;
-    if (s.scheduledAt && isAlive(s.schedulerPid)) return false;
+    if (hasLiveSchedule(s, now.getTime())) return false;
     s.scheduledAt = new Date(now.getTime() + config.summary.intervalMinutes * 60_000).toISOString();
     s.schedulerPid = launch('scheduler.mjs', [sessionId]);
     saveState(s);
@@ -51,7 +64,7 @@ export async function cancelScheduled(sessionId) {
   await withLock(sessionId, async () => {
     const s = loadState(sessionId);
     if (!s) return;
-    if (isAlive(s.schedulerPid)) {
+    if (hasLiveSchedule(s)) {
       try {
         process.kill(s.schedulerPid, 'SIGTERM');
       } catch { /* 이미 끝남 */ }

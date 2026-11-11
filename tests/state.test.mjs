@@ -34,15 +34,15 @@ test('동시 withLock 20회에서 증거 20개 모두 보존', async () => {
   assert.equal(loadState('s1').lockCount, 20);
 });
 
-test('v1 상태 JSON 정규화: closed→dropped, 증거 필드 제거, auto→default', () => {
+test('v1 상태 JSON 정규화: closed→dropped(v1 명시 지정으로 유지), 증거 필드 제거', () => {
   const v1 = { sessionId: 's', projectRoot: '/p', projectDir: '/t', folder: 'closed/x_s', startedAt: 'T', lastActivity: 'T',
     session: 'ended', endReason: 'other', status: 'closed', stage: 'none', statusSource: 'auto', statusReason: null, statusSetAt: 'T',
     work: [], evidence: [], uncommitted: 0, newEvidenceAfterManual: false, currentBranch: 'b', summary: null };
   const s = normalizeState(v1);
   assert.equal(s.status, 'dropped');
-  assert.equal(s.statusSource, 'default');
+  assert.deepEqual([s.statusSource, s.statusBy, s.migratedFromV1], ['manual', 'v1', true]);
   for (const k of ['stage', 'work', 'evidence', 'session', 'endReason', 'uncommitted', 'newEvidenceAfterManual', 'currentBranch']) assert.ok(!(k in s), k);
-  assert.deepEqual([s.summarizedMdBytes, s.summaryAt, s.schedulerPid, s.scheduledAt, s.statusBy], [0, null, null, null, null]);
+  assert.deepEqual([s.summarizedMdBytes, s.summaryAt, s.schedulerPid, s.scheduledAt], [0, null, null, null]);
 });
 
 test('v1 manual 상태는 유지, in-progress·planned·done은 그대로', () => {

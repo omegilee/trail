@@ -41,9 +41,19 @@ const V1_FIELDS = ['stage', 'work', 'evidence', 'session', 'endReason', 'uncommi
 /** v1 상태(증거·단계·세션 상태)를 v2 형식으로 옮긴다. 이미 v2면 빠진 필드만 채운다. */
 export function normalizeState(raw) {
   const s = { ...raw };
+  const isV1 = V1_FIELDS.some(k => k in raw) || raw.status === 'closed';
   for (const k of V1_FIELDS) delete s[k];
   if (s.status === 'closed') s.status = 'dropped';
   if (s.statusSource === 'auto' || !s.statusSource) s.statusSource = 'default';
+  if (isV1) {
+    // v1에서 정해진 계획·중단·완료는 그대로 유지한다(시간 규칙이 진행중으로 되돌리지 않게 명시 지정으로 이전).
+    if (s.status !== 'in-progress' && s.statusSource !== 'manual') {
+      s.statusSource = 'manual';
+      s.statusBy = 'v1';
+    }
+    s.migratedFromV1 = true;
+    if (raw.summary === 'done') s.v1SummaryDone = true;
+  }
   const defaults = { statusBy: null, statusReason: null, summary: null, summaryAt: null, summarizedMdBytes: 0,
     schedulerPid: null, scheduledAt: null, title: null, customTitle: null, aiTitle: null, transcriptOffset: 0, folder: null };
   for (const [k, v] of Object.entries(defaults)) if (s[k] === undefined) s[k] = v;
@@ -82,7 +92,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /**
  * 같은 세션의 훅이 동시에 실행돼도 상태가 깨지지 않게 잠금 파일로 감싼다.
- * 50ms 간격 최대 40회 재시도, 10초 넘은 잠금은 버려진 것으로 보고 제거한다.
+ * 50ms 간격 최대 40회 재시도, 1.5초 넘은 잠금은 버려진 것으로 보고 제거한다.
  */
 export async function withLock(sessionId, fn) {
   fs.mkdirSync(sessionsDir(), { recursive: true });
@@ -93,7 +103,8 @@ export async function withLock(sessionId, fn) {
       fd = fs.openSync(lock, 'wx');
     } catch {
       try {
-        if (Date.now() - fs.statSync(lock).mtimeMs > 10_000) fs.rmSync(lock, { force: true });
+        // 잠금은 몇 ms~수백 ms만 잡는다. 1.5초 넘게 남아 있으면 강제 종료된 훅이 남긴 것으로 본다.
+        if (Date.now() - fs.statSync(lock).mtimeMs > 1_500) fs.rmSync(lock, { force: true });
       } catch { /* 잠금이 방금 풀림 */ }
       await sleep(50);
     }

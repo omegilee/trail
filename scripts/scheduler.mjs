@@ -23,9 +23,10 @@ try {
   });
 
   if (mine && hasPending(loadState(sessionId))) {
-    await runExclusive(sessionId, () => summarizeSession(sessionId));
-    // 요약하는 동안 새 대화가 쌓였으면 다음 예약을 건다.
-    if (hasPending(loadState(sessionId))) await ensureScheduled(sessionId);
+    let ok = false;
+    await runExclusive(sessionId, async () => { ok = await summarizeSession(sessionId); });
+    // 요약하는 동안 새 대화가 쌓였을 때만 다음 예약을 건다. 실패했으면 다음 Q&A(Stop·질문 제출)가 다시 예약한다.
+    if (ok && hasPending(loadState(sessionId))) await ensureScheduled(sessionId);
   }
 } catch (err) {
   logError('scheduler', err);

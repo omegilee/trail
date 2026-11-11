@@ -152,7 +152,7 @@ function readRange(file, from, to) {
 }
 
 // LLM이 지시를 어기고 빈 필드를 채움 문구로 채운 경우를 걸러 낸다.
-const PLACEHOLDER = /^(없음|n\/?a|none|-|대화에\s?(언급|명시)[^]*(않음|없음)|(언급|명시)[^]*(않음|없음))$/i;
+const PLACEHOLDER = /^(없음|해당\s?없음|n\/a|none|-|(대화에\s?)?(언급|명시)(되지|된\s?(것|내용|이유)?\s?)?\s?(않음|없음))$/i;
 function dropPlaceholders(entry) {
   return Object.fromEntries(Object.entries(entry).filter(([, v]) => !(typeof v === 'string' && PLACEHOLDER.test(v.trim()))));
 }
@@ -161,7 +161,9 @@ function renderBody(parsed, oldBody, config, projectRoot) {
   let body = `\n# ${parsed.title}\n\n## 요약\n\n${parsed.summary}\n\n`;
   for (const [key, def] of Object.entries(config.types)) {
     const items = Array.isArray(parsed.entries[key]) ? parsed.entries[key] : [];
-    const lines = items.filter(x => x && typeof x === 'object').map(dropPlaceholders).map(entry => {
+    const fresh = items.filter(x => x && typeof x === 'object').map(dropPlaceholders)
+      .filter(e => Object.entries(e).some(([k, v]) => k !== 'severity' && typeof v === 'string' && v.trim()));
+    const llm = fresh.map(entry => {
       let line = formatEntry(key, def, entry, 'llm');
       if (key === 'rule-violation') {
         const v = validateRuleId(entry.ruleId, config.rules, projectRoot);
@@ -169,6 +171,8 @@ function renderBody(parsed, oldBody, config, projectRoot) {
       }
       return line;
     });
+    // 증분 결과에 이 섹션이 없거나 비어 있으면 기존 LLM 항목을 그대로 둔다(작은 모델이 새 항목만 돌려주는 경우 대비).
+    const lines = llm.length ? llm : llmLines(oldBody, def.label);
     lines.push(...manualLines(oldBody, def.label));
     // 항목이 없는 섹션은 "해당 없음"이므로 쓰지 않는다.
     if (lines.length) body += `## ${def.label}\n\n${lines.join('\n')}\n\n`;
@@ -181,11 +185,14 @@ function renderBody(parsed, oldBody, config, projectRoot) {
  * 상태(status)는 바꾸지 않는다. 새 원문이 없으면 LLM을 부르지 않고 true.
  */
 export async function summarizeSession(sessionId, { full = false } = {}) {
-  const first = loadState(sessionId);
+  // Stop 훅이 원문을 덧붙이는 중간을 읽지 않도록 잠금 안에서 상태와 원문 크기를 함께 잡는다.
+  const { first, upTo } = await withLock(sessionId, async () => {
+    const st = loadState(sessionId);
+    return { first: st, upTo: st?.folder ? fileSize(transcriptFilePath(st)) : 0 };
+  });
   if (!first || !first.folder) return false;
   const config = loadConfig(first.projectRoot);
   const transcriptFile = transcriptFilePath(first);
-  const upTo = fileSize(transcriptFile);
   const from = full ? 0 : Math.min(first.summarizedMdBytes || 0, upTo);
   if (!full && upTo <= from) return true;
   let body = '';
