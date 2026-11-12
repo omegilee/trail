@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { listStates } from '../state.mjs';
 import { loadConfig } from '../config.mjs';
-import { STYLE, runClaude } from '../summary.mjs';
+import { runClaude } from '../summary.mjs';
 import { selectSessions, computeStats, collectItems, sessionDigest } from './collect.mjs';
 import { renderSection, upsertMonthDoc, renderCustomDoc } from './doc.mjs';
 
@@ -19,16 +19,17 @@ export function buildRetroPrompt({ period, scope, stats, digests }) {
   return `다음은 Claude Code 세션 기록 요약 모음이다(범위: ${scope}, 기간: ${period.title}). 이 기간의 회고를 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
 
 형식:
-{"headline": "기간 전체를 한 문장으로(25자 이내, 예: 숫자를 파고, 구조를 읽고, 코드를 뜯었다.)",
- "done": "마크다운(줄바꿈은 \\\\n). 첫 줄은 이 기간에 무엇을 했는지 결론 1~2문장, 이어서 프로젝트·주제별로 묶은 항목 3~6개(각 1~2문장, 끝에 근거 세션 위키링크)",
- "improve": "마크다운. 여러 세션에 걸쳐 반복된 룰 위반·실수·작업 방식 패턴과 다음에 바꿀 점 2~3개(각 1~2문장, 끝에 근거 세션 위키링크). 근거가 약하면 빈 문자열"}
+{"headline": "기간 전체를 짧은 한 문장으로(예: 숫자를 파고, 구조를 읽고, 코드를 뜯었다.)",
+ "done": "마크다운(줄바꿈은 \\n). 첫 줄은 이 기간에 한 일의 결론, 이어서 프로젝트·주제별 항목. 항목 형식: '- 프로젝트 · 주제: 핵심만 간략히 [[summary_xxxxxxxx]]'",
+ "improve": "마크다운. 여러 세션에 걸쳐 반복된 룰 위반·실수·작업 방식 문제와 다음에 바꿀 점. 항목 형식: '- 문제 → 바꿀 점 [[summary_xxxxxxxx]]'. 근거가 약하면 빈 문자열"}
 
 규칙:
-- 세션 기록에 없는 내용을 만들지 말 것. 세션 위키링크([[summary_xxxxxxxx]])는 기록에 있는 것만 그대로 쓸 것.
+- 간략하게 쓴다. 한 항목에 여러 문장을 잇지 말고 핵심만 남긴다. 세부 수치·커밋·MR 번호·약어 풀이는 결론에 꼭 필요할 때만.
+- 수치(세션·질문 수, 요일, 시간대, 프로젝트별)는 별도 표에 있으므로 done에 다시 쓰지 않는다.
+- "확인되지 않은 항목", "검증 상태" 같은 단락은 쓰지 않는다.
+- 세션 기록에 없는 내용을 만들지 말 것. 세션 위키링크([[summary_xxxxxxxx]])는 기록에 있는 것만 그대로 쓴다.
 - 작업 상태(완료 여부)는 판단하지 말 것.
-- 수치는 아래 값을 그대로 쓰고 새로 계산하지 말 것.
-
-${STYLE}
+- 사실과 해석을 구분하고, 감정 표현·인사·서론·맺음말은 쓰지 않는다. 한글로 쓴다.
 
 수치:
 ${statsText(stats)}
