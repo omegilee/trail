@@ -56,6 +56,7 @@ function pick(check, projectValue, globalKey, fallback) {
  * @returns {{enabled:boolean, storage:string, project:string|null,
  *   summary:{mode:'auto'|'manual', model:string, intervalMinutes:number},
  *   timing:{idleDropDays:number, idleDoneDays:number},
+ *   retro:{model:string},
  *   types:Record<string,{label:string, fields?:string[]}>,
  *   rules:{id_pattern?:string, index?:string}}}
  */
@@ -74,19 +75,22 @@ export function loadConfig(projectRoot) {
 
   const summary = raw.summary && typeof raw.summary === 'object' ? raw.summary : {};
   const timing = raw.timing && typeof raw.timing === 'object' ? raw.timing : {};
+  const retro = raw.retro && typeof raw.retro === 'object' ? raw.retro : {};
+  const summaryModel = pick(nonEmpty, summary.model, 'SUMMARY_MODEL', DEFAULTS.model);
   return {
     enabled: raw.enabled !== false,
     storage,
     project: typeof raw.project === 'string' && raw.project ? raw.project : null,
     summary: {
       mode: pick(mode, summary.mode, 'SUMMARY_MODE', DEFAULTS.mode),
-      model: pick(nonEmpty, summary.model, 'SUMMARY_MODEL', DEFAULTS.model),
+      model: summaryModel,
       intervalMinutes: pick(positive, summary.interval_minutes, 'SUMMARY_INTERVAL_MINUTES', DEFAULTS.intervalMinutes),
     },
     timing: {
       idleDropDays: pick(positive, timing.idle_drop_days, 'IDLE_DROP_DAYS', DEFAULTS.idleDropDays),
       idleDoneDays: pick(positive, timing.idle_done_days, 'IDLE_DONE_DAYS', DEFAULTS.idleDoneDays),
     },
+    retro: { model: nonEmpty(retro.model) ?? summaryModel },
     types,
     rules: raw.rules && typeof raw.rules === 'object' ? { ...raw.rules } : {},
   };

@@ -33,7 +33,7 @@ const RULES = `- 대화에 없는 내용을 만들지 말 것.
 - 값이 없는 필드는 넣지 말 것. "언급되지 않음", "없음", "N/A" 같은 채움 문구를 쓰지 말 것.`;
 
 /** 요약·항목 작성 지침(객관성·구조·불확실성과 출처·용어). */
-const STYLE = `작성 지침 (summary와 entries 값 모두):
+export const STYLE = `작성 지침 (summary와 entries 값 모두):
 1. 객관성
 - 감정 표현과 근거 없는 추측은 빼고, 사실과 해석을 구분한다.
 - 해석은 대화에서 확인된 사실에서 논리적으로 나오는 범위로 한정하고 "해석:"으로 표시한다.
@@ -127,7 +127,7 @@ export function parseSummaryOutput(text) {
   };
 }
 
-function runClaude(prompt, model) {
+export function runClaude(prompt, model) {
   return new Promise(resolve => {
     // 도구 없이, 세션 기록을 남기지 않고 실행한다.
     const child = execFile('claude', ['-p', '--model', model, '--no-session-persistence', '--tools', ''], {
@@ -138,7 +138,7 @@ function runClaude(prompt, model) {
   });
 }
 
-function sectionLines(body, heading) {
+export function sectionLines(body, heading) {
   const lines = body.split('\n');
   const h = lines.findIndex(l => l.trim() === `## ${heading}`);
   if (h === -1) return [];

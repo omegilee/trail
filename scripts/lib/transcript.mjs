@@ -26,11 +26,17 @@ function texts(content) {
   return content.filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text);
 }
 
+/** 사용자가 직접 보낸 질문의 본문(도구 결과·시스템 알림 제외). 질문이 아니면 ''. */
+export function userQuestionText(o) {
+  if (!o || o.type !== 'user' || o.isSidechain || o.isMeta || !o.message) return '';
+  return texts(o.message.content).join('\n\n').replace(REMINDER, '').trim();
+}
+
 function render(o) {
   if (!o || o.isSidechain || o.isMeta || !o.message) return '';
   const time = hhmm(o.timestamp);
   if (o.type === 'user') {
-    const body = texts(o.message.content).join('\n\n').replace(REMINDER, '').trim();
+    const body = userQuestionText(o);
     return body ? `### 사용자 · ${time}\n\n${body}\n` : '';
   }
   if (o.type === 'assistant') {

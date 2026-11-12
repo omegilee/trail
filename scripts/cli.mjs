@@ -13,6 +13,8 @@ import { runExclusive } from './lib/schedule.mjs';
 import { listTranscripts, importTranscript } from './lib/importer.mjs';
 import { STATUS_LABEL } from './lib/index-md.mjs';
 import { nowLocal } from './lib/paths.mjs';
+import { resolvePeriod } from './lib/retro/period.mjs';
+import { generateRetro } from './lib/retro/index.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -21,9 +23,12 @@ const USAGE = `사용법:
   trail note <타입> <내용> [--rule <ID>] [--severity <critical|high|medium|low>] [--file <경로>] [--session ...]
   trail summarize [--session ...]
   trail sync [--all | --session <ID 앞부분|폴더>] [--no-summary]
+  trail retro [--all] [--week [YYYY-Www] | --month [YYYY-MM] | --last <N>d | --from YYYY-MM-DD --to YYYY-MM-DD] [--no-llm]
   trail init`;
 
-const BOOLEAN_FLAGS = new Set(['all', 'no-summary']);
+const BOOLEAN_FLAGS = new Set(['all', 'no-summary', 'no-llm']);
+/** 값이 있어도 되고 없어도 되는 옵션(값이 없으면 true). */
+const OPTIONAL_VALUE_FLAGS = new Set(['week', 'month']);
 
 function parseArgs(argv) {
   const pos = [];
@@ -31,6 +36,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--') && BOOLEAN_FLAGS.has(a.slice(2))) opt[a.slice(2)] = true;
+    else if (a.startsWith('--') && OPTIONAL_VALUE_FLAGS.has(a.slice(2)) && (i + 1 >= argv.length || argv[i + 1].startsWith('--'))) opt[a.slice(2)] = true;
     else if (a.startsWith('--') && i + 1 < argv.length) opt[a.slice(2)] = argv[++i];
     else pos.push(a);
   }
@@ -201,6 +207,21 @@ async function syncOne(ref, opt, ctx) {
   return { code, out: [`동기화했습니다: ${id.slice(0, 8)} · ${after.folder}`, ...notes].join('\n') };
 }
 
+async function cmdRetro({ opt }, ctx) {
+  let period;
+  try {
+    period = resolvePeriod(opt);
+  } catch (err) {
+    return fail(err.message);
+  }
+  const scope = opt.all ? 'all' : 'project';
+  const r = await generateRetro({ scope, projectDir: ctx.projectDir, config: ctx.config, period, noLlm: Boolean(opt['no-llm']) });
+  const where = scope === 'all' ? '전체' : path.basename(ctx.projectDir);
+  if (r.empty) return { code: 0, out: `${where} · ${period.title}: 기간 안 세션이 없습니다.` };
+  const llm = { ok: '', skipped: '\n헤드라인·한 일·방식 개선은 건너뛰었습니다(--no-llm).', failed: '\nLLM 요약에 실패해 수치와 모음만 썼습니다. 다시 실행하면 새로 만듭니다.' }[r.llm];
+  return { code: r.llm === 'failed' ? 1 : 0, out: `회고를 만들었습니다: ${where} · ${period.title} · 세션 ${r.sessions}개\n${r.file}${llm}` };
+}
+
 function cmdInit(_args, cwd) {
   const projectRoot = findProjectRoot(cwd);
   const file = path.join(projectRoot, '.claude/trail.yaml');
@@ -215,7 +236,7 @@ export async function main(argv, cwd) {
   const args = parseArgs(argv);
   const cmd = args.pos[0];
   if (cmd === 'init') return cmdInit(args, cwd);
-  const handlers = { status: cmdStatus, note: cmdNote, summarize: cmdSummarize, sync: cmdSync };
+  const handlers = { status: cmdStatus, note: cmdNote, summarize: cmdSummarize, sync: cmdSync, retro: cmdRetro };
   if (!handlers[cmd]) return fail(USAGE);
   const ctx = context(cwd);
   const byId = Boolean(args.opt.session || process.env.TRAIL_SESSION_ID);
