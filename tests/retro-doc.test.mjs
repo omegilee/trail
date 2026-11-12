@@ -16,22 +16,18 @@ const STATS = {
 const ITEMS = { decisions: [{ project: 'p1', lines: ['A안 [[summary_aaaaaaaa]]', 'B안 보류 [[summary_aaaaaaaa]]'] }], followUps: [] };
 const OK = { llm: 'ok', headline: '숫자를 파고 코드를 뜯었다', done: '- 한 일', improve: '- 개선' };
 
-test('renderSection: 헤드라인 → 프로젝트별 회고(한 일·결정·방식 개선) → 종합 회고(한 일·수치·방식 개선)', () => {
-  const text = { ...OK, projects: { p1: { done: '- p1 작업', improve: '- p1 개선' }, p2: { done: '- p2 작업', improve: '' } } };
-  const md = renderSection(W46, text, STATS, ITEMS);
-  assert.ok(md.startsWith('<!-- trail:week 2026-W46 -->\n\n**숫자를 파고 코드를 뜯었다**\n\n## 프로젝트별 회고\n\n### p1\n\n#### 한 일\n\n- p1 작업'));
+test('renderSection: 표시·제목·헤드라인·수치 표·모음·방식 개선', () => {
+  const md = renderSection(W46, OK, STATS, ITEMS);
+  assert.ok(md.startsWith('<!-- trail:week 2026-W46 -->\n## 2주차 (11-09 ~ 11-15)'));
   assert.ok(md.trimEnd().endsWith('<!-- /trail:week -->'));
-  assert.ok(md.includes('> [!note]- 결정 사항 (2개)\n> - A안 [[summary_aaaaaaaa]]\n> - B안 보류 [[summary_aaaaaaaa]]'));
-  assert.ok(md.includes('#### 방식 개선\n\n- p1 개선'));
-  assert.ok(md.includes('### p2\n\n#### 한 일\n\n- p2 작업\n\n#### 결정 사항 · 후속 작업\n\n결정 사항: 기록된 항목이 없습니다.'));
-  assert.equal(md.match(/#### 방식 개선/g).length, 1); // 비어 있는 프로젝트 방식 개선은 생략
-  const overall = md.slice(md.indexOf('## 종합 회고'));
-  assert.ok(overall.startsWith('## 종합 회고\n\n### 한 일\n\n- 한 일'));
-  assert.ok(overall.includes('| 가장 활발한 요일 | 화요일 |'));
-  assert.ok(overall.includes('| p1 | 1 | 3 | 75% |'));
-  assert.ok(overall.includes('| 11-10(화) | 4 |'));
-  assert.ok(overall.includes('원본 대화 기록이 없는 세션 1개'));
-  assert.ok(overall.includes('### 방식 개선\n\n- 개선'));
+  assert.ok(md.includes('**숫자를 파고 코드를 뜯었다**'));
+  assert.ok(md.includes('| 가장 활발한 요일 | 화요일 |'));
+  assert.ok(md.includes('| p1 | 1 | 3 | 75% |'));
+  assert.ok(md.includes('| 11-10(화) | 4 |'));
+  assert.ok(md.includes('원본 대화 기록이 없는 세션 1개'));
+  assert.ok(md.includes('> [!note]- 결정 사항 (2개)\n> - p1\n>   - A안 [[summary_aaaaaaaa]]\n>   - B안 보류 [[summary_aaaaaaaa]]'));
+  assert.ok(md.includes('후속 작업: 기록된 항목이 없습니다.'));
+  assert.ok(md.includes('### 방식 개선\n\n- 개선'));
 });
 
 test('renderSection: LLM 실패면 표시에 llm=failed, 수치는 그대로', () => {
@@ -68,18 +64,15 @@ test('renderCustomDoc: 직접 지정한 기간은 단독 문서', () => {
   assert.ok(body.includes('<!-- trail:custom 기간_2026-10-01_2026-10-15 -->'));
 });
 
-test('renderSection: 월간이면 프로젝트의 결정·후속 작업을 주차 → 항목으로 묶고 추이 머리는 주차', () => {
+test('renderSection: 월간이면 결정·후속 작업을 주차 → 프로젝트 → 항목으로 묶고 추이 머리는 주차', () => {
   const items = {
     decisions: [
       { project: 'p1', lines: ['A안 [[summary_aaaaaaaa]]'], week: '[[2026-11_2주차|2주차 (11-09 ~ 11-15)]]' },
-      { project: 'p1', lines: ['C안 [[summary_cccccccc]]'], week: '[[2026-11_1주차|1주차 (11-02 ~ 11-08)]]' },
       { project: 'p2', lines: ['B안 [[summary_bbbbbbbb]]'], week: '[[2026-11_1주차|1주차 (11-02 ~ 11-08)]]' },
     ],
     followUps: [], weeks: ['[[2026-11_1주차|1주차 (11-02 ~ 11-08)]]', '[[2026-11_2주차|2주차 (11-09 ~ 11-15)]]'],
   };
   const md = renderSection(NOV, OK, { ...STATS, trendUnit: 'week', trend: [{ label: '1주차 (11-02 ~ 11-08)', questions: 1 }] }, items);
-  const p1 = md.slice(md.indexOf('### p1'), md.indexOf('### p2'));
-  assert.ok(p1.includes('> [!note]- 결정 사항 (2개)\n> - [[2026-11_1주차|1주차 (11-02 ~ 11-08)]]\n>   - C안 [[summary_cccccccc]]\n> - [[2026-11_2주차|2주차 (11-09 ~ 11-15)]]\n>   - A안'));
-  assert.ok(!p1.includes('B안'));
+  assert.ok(md.includes('> - [[2026-11_1주차|1주차 (11-02 ~ 11-08)]]\n>   - p2\n>     - B안 [[summary_bbbbbbbb]]\n> - [[2026-11_2주차|2주차 (11-09 ~ 11-15)]]\n>   - p1\n>     - A안'));
   assert.ok(md.includes('| 주차 | 질문 |'));
 });

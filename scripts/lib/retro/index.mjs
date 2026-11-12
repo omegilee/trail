@@ -16,38 +16,26 @@ function statsText(st) {
   return lines.join('\n');
 }
 
-const IMPROVE = "'- 문제 주제' 아래에 들여쓴 '  - 문제: 한 문장 [[summary_xxxxxxxx]]'(사례마다 한 줄)과 '  - 바꿀 점: 한 문장'. 근거가 약하면 빈 문자열";
+const ITEM = "프로젝트 묶음 줄 '- 프로젝트' 아래에 들여쓴 하위 항목 '  - 한 가지 작업 한 문장 [[summary_xxxxxxxx]]'(작업마다 한 줄, 하위 항목이 하나여도 같은 형식)";
 
-/** 프로젝트별 회고와 종합 회고의 한 일 형식. 월간이면 주차로 먼저 나눈다. */
-function doneFormats(weeks) {
-  const wk = weeks ? ` 주차 줄은 아래 주차 링크를 그대로('- [[2026-11_1주차|1주차 (11-02 ~ 11-08)]]') 쓰고, 활동 없는 주차는 생략한다. 세션 기록의 '주차' 값으로 어느 주차에 넣을지 정한다.` : '';
-  return {
-    project: weeks
-      ? `마크다운. '- 주차 링크' 아래에 들여쓴 '  - 그 주의 작업 한 문장'(작업마다 한 줄, 세션 위키링크 없이).${wk}`
-      : "마크다운. '- 한 가지 작업 한 문장 [[summary_xxxxxxxx]]'(작업마다 한 줄)",
-    summary: weeks
-      ? `마크다운. 첫 줄은 이 달의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 '- 주차 링크' 아래 '  - 프로젝트' 아래 '    - 핵심 한 문장'. 프로젝트별 회고보다 간략하게, 주차마다 프로젝트별 가장 중요한 것만.${wk}`
-      : "마크다운. 첫 줄은 이 기간의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 '- 프로젝트' 아래 '  - 핵심 한 문장'. 프로젝트별 회고보다 간략하게, 프로젝트마다 가장 중요한 것만",
-  };
+/** 한 일 형식. 월간이면 주차별로 먼저 나눈다. */
+function doneFormat(weeks) {
+  if (!weeks) return `마크다운(줄바꿈은 \\\\n). 첫 줄은 이 기간의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 ${ITEM}`;
+  return `마크다운(줄바꿈은 \\\\n). 월간 요약이므로 주차 문서보다 간략하게 쓴다. 첫 줄은 이 달의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 주차별 묶음. 주차 줄은 아래 주차 링크를 그대로 '- [[2026-11_1주차|1주차 (11-02 ~ 11-08)]]'처럼 쓰고(활동 없는 주차는 생략), 그 아래 프로젝트 묶음 '  - 프로젝트', 그 아래 '    - 그 주의 핵심 작업 한 문장'(작업마다 한 줄). 주차마다 프로젝트별 핵심만 남기고 세부 작업과 세션 위키링크는 쓰지 않는다(세부는 주차 문서에 있다). 세션 기록의 '주차' 값으로 어느 주차에 넣을지 정한다.\\n주차 링크: ${weeks.join(', ')}`;
 }
 
 export function buildRetroPrompt({ period, scope, stats, digests, weeks = null }) {
-  const f = doneFormats(weeks);
-  const projects = stats.byProject.map(p => p.project);
-  return `다음은 Claude Code 세션 기록 요약 모음이다(범위: ${scope}, 기간: ${period.title}). 이 기간의 회고를 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만. 마크다운 값의 줄바꿈은 \\n으로 쓴다.
+  return `다음은 Claude Code 세션 기록 요약 모음이다(범위: ${scope}, 기간: ${period.title}). 이 기간의 회고를 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
 
 형식:
 {"headline": "기간 전체를 짧은 한 문장으로(예: 숫자를 파고, 구조를 읽고, 코드를 뜯었다.)",
- "projects": {"<프로젝트 이름>": {"done": "${f.project}", "improve": "이 프로젝트 안에서 반복된 룰 위반·실수·작업 방식 문제와 다음에 바꿀 점. 형식: ${IMPROVE}"}},
- "done": "종합 회고의 한 일. ${f.summary}",
- "improve": "종합 회고의 방식 개선: 여러 프로젝트에 걸쳐 반복된 문제와 다음에 바꿀 점. 형식: ${IMPROVE}"}
-${weeks ? `\n주차 링크: ${weeks.join(', ')}\n` : ''}
-projects 키는 다음 프로젝트 이름을 그대로 쓰고 모두 넣는다: ${projects.join(', ')}
+ "done": "${doneFormat(weeks)}",
+ "improve": "마크다운. 여러 세션에 걸쳐 반복된 룰 위반·실수·작업 방식 문제와 다음에 바꿀 점. 형식: 묶음 줄 '- 문제 주제' 아래에 들여쓴 하위 항목 '  - 문제: 한 문장 [[summary_xxxxxxxx]]'(사례마다 한 줄)과 '  - 바꿀 점: 한 문장'. 근거가 약하면 빈 문자열"}
 
 규칙:
 - 한 주제에 한 문장. 한 문장에 두 가지 이상의 주제(작업·결정·문제)를 넣지 않는다. 주제가 둘이면 항목을 나눈다. 여러 작업을 쉼표나 '~고'로 이어 나열하지 말고 하위 항목으로 줄을 바꿔 쓴다. 위키링크는 그 작업의 근거 세션만 그 줄 끝에 붙인다.
 - 간략하게 쓴다. 한 항목에 여러 문장을 잇지 말고 핵심만 남긴다. 세부 수치·커밋·MR 번호·약어 풀이는 결론에 꼭 필요할 때만.
-- 수치(세션·질문 수, 요일, 시간대, 프로젝트별)는 별도 표에 있으므로 다시 쓰지 않는다.
+- 수치(세션·질문 수, 요일, 시간대, 프로젝트별)는 별도 표에 있으므로 done에 다시 쓰지 않는다.
 - "확인되지 않은 항목", "검증 상태" 같은 단락은 쓰지 않는다.
 - 세션 기록에 없는 내용을 만들지 말 것. 위키링크([[...]])는 기록과 이 지시에 있는 것만 그대로 쓴다.
 - 작업 상태(완료 여부)는 판단하지 말 것.
@@ -60,7 +48,7 @@ ${statsText(stats)}
 ${digests.join('\n\n')}`;
 }
 
-/** @returns {{headline:string, done:string, improve:string, projects:Record<string,{done:string, improve:string}>}|null} */
+/** @returns {{headline:string, done:string, improve:string}|null} */
 export function parseRetroOutput(text) {
   if (typeof text !== 'string') return null;
   const a = text.indexOf('{');
@@ -74,13 +62,7 @@ export function parseRetroOutput(text) {
   }
   const str = v => (typeof v === 'string' ? v.trim() : '');
   if (!j || (!str(j.headline) && !str(j.done))) return null;
-  const projects = {};
-  if (j.projects && typeof j.projects === 'object') {
-    for (const [name, v] of Object.entries(j.projects)) {
-      if (v && typeof v === 'object') projects[name] = { done: str(v.done), improve: str(v.improve) };
-    }
-  }
-  return { headline: str(j.headline), done: str(j.done), improve: str(j.improve), projects };
+  return { headline: str(j.headline), done: str(j.done), improve: str(j.improve) };
 }
 
 function statesFor(scope, projectDir) {
