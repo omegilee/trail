@@ -13,7 +13,7 @@ const STATS = {
   byProject: [{ project: 'p1', sessions: 1, questions: 3 }, { project: 'p2', sessions: 2, questions: 1 }],
   trend: [{ label: '11-09(월)', questions: 0 }, { label: '11-10(화)', questions: 4 }], topDays: [],
 };
-const ITEMS = { decisions: ['- A안 · [[summary_aaaaaaaa]]'], followUps: [] };
+const ITEMS = { decisions: [{ head: 'p1 · 로그인 [[summary_aaaaaaaa]]', lines: ['A안', 'B안 보류'] }], followUps: [] };
 const OK = { llm: 'ok', headline: '숫자를 파고 코드를 뜯었다', done: '- 한 일', improve: '- 개선' };
 
 test('renderSection: 표시·제목·헤드라인·수치 표·모음·방식 개선', () => {
@@ -25,7 +25,7 @@ test('renderSection: 표시·제목·헤드라인·수치 표·모음·방식 �
   assert.ok(md.includes('| p1 | 1 | 3 | 75% |'));
   assert.ok(md.includes('| 11-10(화) | 4 |'));
   assert.ok(md.includes('원본 대화 기록이 없는 세션 1개'));
-  assert.ok(md.includes('> [!note]- 결정 사항 (1개)\n> - A안 · [[summary_aaaaaaaa]]'));
+  assert.ok(md.includes('> [!note]- 결정 사항 (2개)\n> - p1 · 로그인 [[summary_aaaaaaaa]]\n>   - A안\n>   - B안 보류'));
   assert.ok(md.includes('후속 작업: 기록된 항목이 없습니다.'));
   assert.ok(md.includes('### 방식 개선\n\n- 개선'));
 });

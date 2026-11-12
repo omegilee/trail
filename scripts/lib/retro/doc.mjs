@@ -28,10 +28,12 @@ function statsMd(st) {
   return out.join('\n\n');
 }
 
-/** Obsidian 접힌 콜아웃(항목이 많아도 문서가 길어 보이지 않게). */
-function folded(label, lines) {
-  if (!lines.length) return `${label}: 기록된 항목이 없습니다.`;
-  return [`> [!note]- ${label} (${lines.length}개)`, ...lines.map(l => `> ${l}`)].join('\n');
+/** Obsidian 접힌 콜아웃. 세션 묶음 줄 아래 항목을 하위 줄로 둔다(항목이 많아도 문서가 길어 보이지 않게). */
+function folded(label, groups) {
+  const count = groups.reduce((n, g) => n + g.lines.length, 0);
+  if (!count) return `${label}: 기록된 항목이 없습니다.`;
+  const lines = groups.flatMap(g => [`- ${g.head}`, ...g.lines.map(l => `  - ${l}`)]);
+  return [`> [!note]- ${label} (${count}개)`, ...lines.map(l => `> ${l}`)].join('\n');
 }
 
 /**

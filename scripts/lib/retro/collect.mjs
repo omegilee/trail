@@ -136,15 +136,25 @@ function summaryBody(state) {
 
 const items = (body, label) => sectionLines(body, label).filter(l => l.startsWith('- '));
 
-/** 세션 요약 문서의 결정 사항·후속 작업 항목을 세션 위키링크와 함께 모은다. */
+const SOURCE = / \(source: (?:llm|manual)\)$/;
+
+/**
+ * 세션 요약 문서의 결정 사항·후속 작업 항목을 세션별 묶음으로 모은다.
+ * 묶음 줄은 `프로젝트 · 세션 제목 [[링크]]`, 하위 줄은 항목의 첫 필드(출처 표기 제외).
+ * @returns {{decisions:{head:string, lines:string[]}[], followUps:{head:string, lines:string[]}[]}}
+ */
 export function collectItems(selected, types) {
   const decisions = [];
   const followUps = [];
   for (const { state } of selected) {
     const body = summaryBody(state);
-    const link = wikiLink(state.sessionId);
-    if (types.decision) decisions.push(...items(body, types.decision.label).map(l => `${l} · ${link}`));
-    if (types['follow-up']) followUps.push(...items(body, types['follow-up'].label).map(l => `${l} · ${link}`));
+    const head = `${projectName(state)} · ${sessionTitle(state)} ${wikiLink(state.sessionId)}`;
+    // 항목은 `필드 · 필드 · …`로 기록된다. 회고에는 첫 필드(결정 내용·작업)만 남긴다(대안·이유·우선순위는 세션 문서에).
+    const group = def => (def ? items(body, def.label).map(l => l.slice(2).replace(SOURCE, '').split(' · ')[0].trim()).filter(Boolean) : []);
+    const d = group(types.decision);
+    const f = group(types['follow-up']);
+    if (d.length) decisions.push({ head, lines: d });
+    if (f.length) followUps.push({ head, lines: f });
   }
   return { decisions, followUps };
 }

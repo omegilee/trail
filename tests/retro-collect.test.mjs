@@ -38,7 +38,7 @@ function session(id, { project = 'p1', times, startedAt, lastActivity, body } = 
     lastActivity: lastActivity || times?.at(-1)?.replace(' ', 'T'),
     title: `제목 ${id.slice(0, 4)}`,
   };
-  writeFile(path.join(projectDir, s.folder, `summary_${id.slice(0, 8)}.md`), body || `---\nx: 1\n---\n\n# t\n\n## 요약\n\n${id} 요약\n\n## 결정 사항\n\n- ${id} 결정 (source: llm)\n\n## 후속 작업\n\n- ${id} 후속 (source: manual)\n\n## 룰 위반\n\n- [high] ${id} 위반 (source: llm)\n`);
+  writeFile(path.join(projectDir, s.folder, `summary_${id.slice(0, 8)}.md`), body || `---\nx: 1\n---\n\n# t\n\n## 요약\n\n${id} 요약\n\n## 결정 사항\n\n- ${id} 결정 · 다른 안 · 이유 (source: llm)\n\n## 후속 작업\n\n- ${id} 후속 (source: manual)\n\n## 룰 위반\n\n- [high] ${id} 위반 (source: llm)\n`);
   return s;
 }
 
@@ -92,11 +92,11 @@ test('computeStats: 월간은 주별 추이(달 경계로 자름) + 질문 많�
   assert.equal(st.topDays.length, 3);
 });
 
-test('collectItems: 결정 사항·후속 작업 줄에 세션 위키링크를 붙여 모음', () => {
+test('collectItems: 결정 사항·후속 작업을 세션(프로젝트 · 제목 링크) 묶음으로, 첫 필드만·출처 표기는 뺌', () => {
   const a = session('aaaaaaaa-1', { times: ['2026-11-10 08:10'] });
   const items = collectItems(selectSessions([a], NOV_W46), DEFAULT_TYPES);
-  assert.deepEqual(items.decisions, ['- aaaaaaaa-1 결정 (source: llm) · [[summary_aaaaaaaa]]']);
-  assert.deepEqual(items.followUps, ['- aaaaaaaa-1 후속 (source: manual) · [[summary_aaaaaaaa]]']);
+  assert.deepEqual(items.decisions, [{ head: 'p1 · 제목 aaaa [[summary_aaaaaaaa]]', lines: ['aaaaaaaa-1 결정'] }]);
+  assert.deepEqual(items.followUps, [{ head: 'p1 · 제목 aaaa [[summary_aaaaaaaa]]', lines: ['aaaaaaaa-1 후속'] }]);
 });
 
 test('sessionDigest: 위키링크·제목·프로젝트·요약·항목, 최대 길이로 자름', () => {
