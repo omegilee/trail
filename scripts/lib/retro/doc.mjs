@@ -64,29 +64,25 @@ export function renderSection(period, text, stats, items) {
 
 const blockRe = (kind, key) => new RegExp(`<!-- trail:${kind} ${key}(?: [^>]*)? -->[\\s\\S]*?<!-- /trail:${kind} -->\\n?`);
 
-/** 월 파일에 섹션을 넣거나 같은 섹션을 교체한다. 표시 밖 내용은 그대로 둔다. */
-export function upsertMonthDoc(text, period, scope, sectionMd, now = new Date()) {
-  const { data, body: oldBody } = text ? parseDoc(text) : { data: {}, body: `\n# ${period.month} 회고\n` };
-  let body = oldBody;
+/**
+ * 주차 문서(`<달>/<달>_N주차.md`)나 월간 문서(`<달>/INDEX.md`)에 섹션을 넣거나 같은 섹션을 교체한다.
+ * 표시 밖 내용(직접 쓴 메모)은 그대로 둔다.
+ */
+export function upsertDoc(text, period, scope, sectionMd, now = new Date()) {
+  const title = period.kind === 'week' ? `${period.month} ${period.title.split(' (')[0]} 회고` : `${period.month} 회고`;
+  const { data, body: oldBody } = text ? parseDoc(text) : { data: {}, body: `\n# ${title}\n` };
   const re = blockRe(period.kind, period.key);
-  if (re.test(body)) {
-    body = body.replace(re, () => sectionMd);
-  } else if (period.kind === 'month') {
-    const h = /^# .*\n/m.exec(body);
-    const at = h ? h.index + h[0].length : 0;
-    body = `${body.slice(0, at)}\n${sectionMd}${body.slice(at)}`;
+  let body;
+  if (re.test(oldBody)) {
+    body = oldBody.replace(re, () => sectionMd);
   } else {
-    const later = [...body.matchAll(/<!-- trail:week (\S+)[^>]*-->/g)].find(m => m[1] < period.key);
-    body = later
-      ? `${body.slice(0, later.index)}${sectionMd}\n${body.slice(later.index)}`
-      : `${body.trimEnd()}\n\n${sectionMd}`;
+    const h = /^# .*\n/m.exec(oldBody);
+    const at = h ? h.index + h[0].length : 0;
+    body = `${oldBody.slice(0, at)}\n${sectionMd}${oldBody.slice(at)}`;
   }
-  const weeks = [...body.matchAll(/<!-- trail:week \d{4}-(W\d{2})/g)].map(m => m[1]).sort();
-  const { start, end } = monthRange(period.month);
-  const fm = {
-    기간: span({ start, end }), 범위: scope, 주간: weeks,
-    월간: /<!-- trail:month /.test(body) ? '완료' : '대기', 생성시각: nowLocal(now),
-  };
+  const fm = period.kind === 'week'
+    ? { 기간: span(period), 범위: scope, 주차: period.key, 생성시각: nowLocal(now) }
+    : { 기간: span(monthRange(period.month)), 범위: scope, 생성시각: nowLocal(now) };
   return stringifyDoc({ ...fm, ...Object.fromEntries(Object.entries(data).filter(([k]) => !(k in fm))) }, body);
 }
 

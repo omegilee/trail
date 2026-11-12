@@ -146,7 +146,7 @@ const SOURCE = / \(source: (?:llm|manual)\)$/;
 /**
  * 세션 요약 문서의 결정 사항·후속 작업 항목을 세션별 묶음으로 모은다.
  * 묶음 줄은 `프로젝트 · 세션 제목 [[링크]]`, 하위 줄은 항목의 첫 필드(출처 표기 제외).
- * slices(주차 구간)를 주면 각 묶음에 그 세션의 주차 이름(week)을 붙인다(월간 회고).
+ * slices(주차 구간)를 주면 각 묶음에 그 세션의 주차 문서 링크(week)를 붙인다(월간 회고).
  * @returns {{decisions:{head:string, lines:string[], week?:string}[], followUps:{head:string, lines:string[], week?:string}[]}}
  */
 export function collectItems(selected, types, slices = null) {
@@ -155,7 +155,7 @@ export function collectItems(selected, types, slices = null) {
   for (const entry of selected) {
     const { state } = entry;
     const body = summaryBody(state);
-    const week = slices ? { week: sessionSlice(entry, slices).label } : {};
+    const week = slices ? { week: sessionSlice(entry, slices).link } : {};
     const head = `${projectName(state)} · ${sessionTitle(state)} ${wikiLink(state.sessionId)}`;
     // 항목은 `필드 · 필드 · …`로 기록된다. 회고에는 첫 필드(결정 내용·작업)만 남긴다(대안·이유·우선순위는 세션 문서에).
     const group = def => (def ? items(body, def.label).map(l => l.slice(2).replace(SOURCE, '').split(' · ')[0].trim()).filter(Boolean) : []);

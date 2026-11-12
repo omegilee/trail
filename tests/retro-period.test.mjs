@@ -77,5 +77,7 @@ test('weekSlices: 기간을 ISO 주로 나눠 자르고, 다른 달 파일의 �
     '3주차 (11-16 ~ 11-22)', '4주차 (11-23 ~ 11-29)', '12월 1주차 (11-30 ~ 11-30)',
   ]);
   assert.equal(nov[1].key, '2026-W45');
+  assert.equal(nov[0].link, '[[2026-10_5주차|10월 5주차 (11-01 ~ 11-01)]]');
+  assert.equal(resolvePeriod({ week: '2026-W45' }).doc, '2026-11_1주차');
   assert.equal(ymd(nov[0].end), '2026-11-02');
 });

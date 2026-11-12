@@ -117,7 +117,7 @@ test('월간: 세션은 기간 안 마지막 질문이 있는 주차에 묶이�
   const gone = session('bbbbbbbb-1', { startedAt: '2026-10-20T10:00:00', lastActivity: '2026-12-02T10:00:00' });
   const picked = selectSessions([a, gone], nov);
   const items = collectItems(picked, DEFAULT_TYPES, slices);
-  assert.deepEqual(items.decisions.map(g => g.week), ['2주차 (11-09 ~ 11-15)', '12월 1주차 (11-30 ~ 11-30)']);
+  assert.deepEqual(items.decisions.map(g => g.week), ['[[2026-11_2주차|2주차 (11-09 ~ 11-15)]]', '[[2026-12_1주차|12월 1주차 (11-30 ~ 11-30)]]']);
   assert.match(sessionDigest(picked[0], DEFAULT_TYPES, 10_000, slices), /주차 1주차·2주차\)/);
 });
 

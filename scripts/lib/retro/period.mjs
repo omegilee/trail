@@ -50,6 +50,12 @@ export function weeksOfMonth(month) {
 }
 
 /** 주차 이름: 그 주가 들어가는 달이 inMonth면 `N주차`, 아니면 `M월 N주차`. */
+/** 주차 문서 이름(확장자 제외): `<그 주가 들어가는 달>_<N>주차`. 예: 2026-11_1주차 */
+export function weekDocName(year, week) {
+  const home = weekMonth(year, week);
+  return `${home}_${weeksOfMonth(home).indexOf(weekKey({ year, week })) + 1}주차`;
+}
+
 export function weekLabel(year, week, inMonth) {
   const home = weekMonth(year, week);
   const n = weeksOfMonth(home).indexOf(weekKey({ year, week })) + 1;
@@ -58,7 +64,8 @@ export function weekLabel(year, week, inMonth) {
 
 /**
  * 기간을 ISO 주 단위로 나눈 구간(기간 경계로 자름). now를 주면 아직 시작하지 않은 구간은 뺀다.
- * @returns {{key:string, start:Date, end:Date, label:string}[]}
+ * link는 그 주차 문서로 가는 위키링크.
+ * @returns {{key:string, start:Date, end:Date, label:string, link:string}[]}
  */
 export function weekSlices(period, now = null) {
   const out = [];
@@ -66,7 +73,8 @@ export function weekSlices(period, now = null) {
     const w = isoWeek(d);
     const { end } = weekRange(w.year, w.week);
     const stop = end < period.end ? end : period.end;
-    out.push({ key: weekKey(w), start: d, end: stop, label: `${weekLabel(w.year, w.week, period.month)} (${md(d)} ~ ${md(addDays(stop, -1))})` });
+    const label = `${weekLabel(w.year, w.week, period.month)} (${md(d)} ~ ${md(addDays(stop, -1))})`;
+    out.push({ key: weekKey(w), start: d, end: stop, label, link: `[[${weekDocName(w.year, w.week)}|${label}]]` });
     d = stop;
   }
   return out;
@@ -84,7 +92,7 @@ function weekPeriod(year, week) {
   const { start, end } = weekRange(year, week);
   const month = weekMonth(year, week);
   const n = weeksOfMonth(month).indexOf(key) + 1;
-  return { kind: 'week', key, month, start, end, title: `${n}주차 (${md(start)} ~ ${md(addDays(end, -1))})` };
+  return { kind: 'week', key, month, doc: weekDocName(year, week), start, end, title: `${n}주차 (${md(start)} ~ ${md(addDays(end, -1))})` };
 }
 
 function monthPeriod(month) {

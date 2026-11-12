@@ -47,7 +47,7 @@ async function seed() {
   await main(['sync', '--all', '--no-summary'], repo);
 }
 
-const projectRetro = month => path.join(storage, path.basename(repo), 'retro', `${month}.md`);
+const projectRetro = (month, name = 'INDEX') => path.join(storage, path.basename(repo), 'retro', month, `${name}.md`);
 
 test('retro --week: 현재 프로젝트 월 파일에 주 섹션, LLM 결과와 수치', async () => {
   await seed();
@@ -55,9 +55,9 @@ test('retro --week: 현재 프로젝트 월 파일에 주 섹션, LLM 결과와 
   const r = await main(['retro', '--week', '2026-W46'], repo);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /회고를 만들었습니다: .* · 2주차 \(11-09 ~ 11-15\) · 세션 1개/);
-  const { data, body } = parseDoc(fs.readFileSync(projectRetro('2026-11'), 'utf8'));
+  const { data, body } = parseDoc(fs.readFileSync(projectRetro('2026-11', '2026-11_2주차'), 'utf8'));
   assert.equal(data.범위, path.basename(repo));
-  assert.deepEqual(data.주간, ['W46']);
+  assert.equal(data.주차, '2026-W46');
   assert.ok(body.includes('**숫자를 파고 코드를 뜯었다**'));
   assert.ok(body.includes('| 질문 | 2 |'));
   const prompt = fs.readFileSync(process.env.FAKE_CLAUDE_STDIN, 'utf8');
@@ -73,9 +73,8 @@ test('retro --all --week(값 없음 + 다음 플래그): 전체 회고, 프로�
   // 오늘 기준 직전 주라 세션이 없을 수 있다: 기간을 지정해 다시 확인
   const r2 = await main(['retro', '--all', '--month', '2026-11'], repo);
   assert.equal(r2.code, 0, r2.out);
-  const doc = fs.readFileSync(path.join(storage, 'retro', '2026-11.md'), 'utf8');
+  const doc = fs.readFileSync(path.join(storage, 'retro', '2026-11', 'INDEX.md'), 'utf8');
   assert.equal(parseDoc(doc).data.범위, '전체');
-  assert.equal(parseDoc(doc).data.월간, '완료');
   assert.ok(doc.includes('#### 프로젝트별'));
   assert.ok(doc.includes('| 세션 | 3 |'));
 });
@@ -95,10 +94,10 @@ test('LLM 실패: 수치만 쓰고 llm=failed, 종료 코드 1, 다시 실행하
   process.env.FAKE_CLAUDE_OUT = 'not json';
   const r = await main(['retro', '--week', '2026-W46'], repo);
   assert.equal(r.code, 1);
-  assert.ok(fs.readFileSync(projectRetro('2026-11'), 'utf8').includes('llm=failed'));
+  assert.ok(fs.readFileSync(projectRetro('2026-11', '2026-11_2주차'), 'utf8').includes('llm=failed'));
   process.env.FAKE_CLAUDE_OUT = JSON.stringify(RETRO);
   await main(['retro', '--week', '2026-W46'], repo);
-  const doc = fs.readFileSync(projectRetro('2026-11'), 'utf8');
+  const doc = fs.readFileSync(projectRetro('2026-11', '2026-11_2주차'), 'utf8');
   assert.ok(!doc.includes('llm=failed'));
   assert.equal(doc.match(/<!-- trail:week 2026-W46/g).length, 1);
 });

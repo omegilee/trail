@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderSection, upsertMonthDoc, renderCustomDoc } from '../scripts/lib/retro/doc.mjs';
+import { renderSection, upsertDoc, renderCustomDoc } from '../scripts/lib/retro/doc.mjs';
 import { resolvePeriod } from '../scripts/lib/retro/period.mjs';
 import { parseDoc } from '../scripts/lib/frontmatter.mjs';
 
@@ -37,28 +37,23 @@ test('renderSection: LLM 실패면 표시에 llm=failed, 수치는 그대로', (
   assert.ok(md.includes('| 세션 | 3 |'));
 });
 
-test('upsertMonthDoc: 새 파일, 주 추가는 최신이 위, 월간은 맨 위, 속성 갱신', () => {
-  let doc = upsertMonthDoc(null, W45, 'p1', renderSection(W45, OK, STATS, ITEMS), NOW);
-  doc = upsertMonthDoc(doc, W46, 'p1', renderSection(W46, OK, STATS, ITEMS), NOW);
-  doc = upsertMonthDoc(doc, NOV, 'p1', renderSection(NOV, OK, STATS, ITEMS), NOW);
-  const { data, body } = parseDoc(doc);
-  assert.deepEqual(data, { 기간: '2026-11-01 ~ 2026-11-30', 범위: 'p1', 주간: ['W45', 'W46'], 월간: '완료', 생성시각: '2026-11-16T09:00:00' });
-  assert.ok(body.startsWith('\n# 2026-11 회고\n'));
-  const order = ['trail:month 2026-11', 'trail:week 2026-W46', 'trail:week 2026-W45'].map(k => body.indexOf(k));
-  assert.deepEqual([...order].sort((a, b) => a - b), order);
+test('upsertDoc: 주차 문서·월간 문서 새로 만들기(제목·속성)', () => {
+  const week = parseDoc(upsertDoc(null, W45, 'p1', renderSection(W45, OK, STATS, ITEMS), NOW));
+  assert.deepEqual(week.data, { 기간: '2026-11-02 ~ 2026-11-08', 범위: 'p1', 주차: '2026-W45', 생성시각: '2026-11-16T09:00:00' });
+  assert.ok(week.body.startsWith('\n# 2026-11 1주차 회고\n\n<!-- trail:week 2026-W45 -->'));
+  const month = parseDoc(upsertDoc(null, NOV, 'p1', renderSection(NOV, OK, STATS, ITEMS), NOW));
+  assert.deepEqual(month.data, { 기간: '2026-11-01 ~ 2026-11-30', 범위: 'p1', 생성시각: '2026-11-16T09:00:00' });
+  assert.ok(month.body.startsWith('\n# 2026-11 회고\n\n<!-- trail:month 2026-11 -->'));
 });
 
-test('upsertMonthDoc: 같은 섹션은 제자리 교체, 표시 밖 메모와 다른 주는 그대로', () => {
-  let doc = upsertMonthDoc(null, W45, '전체', renderSection(W45, OK, STATS, ITEMS), NOW);
-  doc = upsertMonthDoc(doc, W46, '전체', renderSection(W46, { llm: 'failed' }, STATS, ITEMS), NOW);
-  doc = doc.replace('# 2026-11 회고\n', '# 2026-11 회고\n\n내 메모\n');
-  doc = upsertMonthDoc(doc, W46, '전체', renderSection(W46, { ...OK, headline: '다시 만든 주' }, STATS, ITEMS), NOW);
+test('upsertDoc: 같은 섹션은 제자리 교체, 표시 밖 메모는 그대로', () => {
+  let doc = upsertDoc(null, W46, '전체', renderSection(W46, { llm: 'failed' }, STATS, ITEMS), NOW);
+  doc = doc.replace('# 2026-11 2주차 회고\n', '# 2026-11 2주차 회고\n\n내 메모\n');
+  doc = upsertDoc(doc, W46, '전체', renderSection(W46, { ...OK, headline: '다시 만든 주' }, STATS, ITEMS), NOW);
   assert.ok(doc.includes('내 메모'));
   assert.ok(doc.includes('**다시 만든 주**'));
   assert.ok(!doc.includes('llm=failed'));
   assert.equal(doc.match(/<!-- trail:week 2026-W46/g).length, 1);
-  assert.ok(doc.includes('<!-- trail:week 2026-W45 -->'));
-  assert.equal(parseDoc(doc).data.월간, '대기');
 });
 
 test('renderCustomDoc: 직접 지정한 기간은 단독 문서', () => {
@@ -72,12 +67,12 @@ test('renderCustomDoc: 직접 지정한 기간은 단독 문서', () => {
 test('renderSection: 월간이면 결정·후속 작업을 주차 → 세션 → 항목으로 묶고 추이 머리는 주차', () => {
   const items = {
     decisions: [
-      { head: 'p1 · 로그인 [[summary_aaaaaaaa]]', lines: ['A안'], week: '2주차 (11-09 ~ 11-15)' },
-      { head: 'p2 · 배포 [[summary_bbbbbbbb]]', lines: ['B안'], week: '1주차 (11-02 ~ 11-08)' },
+      { head: 'p1 · 로그인 [[summary_aaaaaaaa]]', lines: ['A안'], week: '[[2026-11_2주차|2주차 (11-09 ~ 11-15)]]' },
+      { head: 'p2 · 배포 [[summary_bbbbbbbb]]', lines: ['B안'], week: '[[2026-11_1주차|1주차 (11-02 ~ 11-08)]]' },
     ],
-    followUps: [], weeks: ['1주차 (11-02 ~ 11-08)', '2주차 (11-09 ~ 11-15)'],
+    followUps: [], weeks: ['[[2026-11_1주차|1주차 (11-02 ~ 11-08)]]', '[[2026-11_2주차|2주차 (11-09 ~ 11-15)]]'],
   };
   const md = renderSection(NOV, OK, { ...STATS, trendUnit: 'week', trend: [{ label: '1주차 (11-02 ~ 11-08)', questions: 1 }] }, items);
-  assert.ok(md.includes('> - 1주차 (11-02 ~ 11-08)\n>   - p2 · 배포 [[summary_bbbbbbbb]]\n>     - B안\n> - 2주차 (11-09 ~ 11-15)\n>   - p1 · 로그인'));
+  assert.ok(md.includes('> - [[2026-11_1주차|1주차 (11-02 ~ 11-08)]]\n>   - p2 · 배포 [[summary_bbbbbbbb]]\n>     - B안\n> - [[2026-11_2주차|2주차 (11-09 ~ 11-15)]]\n>   - p1 · 로그인'));
   assert.ok(md.includes('| 주차 | 질문 |'));
 });

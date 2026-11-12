@@ -4,7 +4,7 @@ import { listStates } from '../state.mjs';
 import { loadConfig } from '../config.mjs';
 import { runClaude } from '../summary.mjs';
 import { selectSessions, computeStats, collectItems, sessionDigest } from './collect.mjs';
-import { renderSection, upsertMonthDoc, renderCustomDoc } from './doc.mjs';
+import { renderSection, upsertDoc, renderCustomDoc } from './doc.mjs';
 import { weekSlices } from './period.mjs';
 
 const MAX = 55_000;
@@ -21,7 +21,7 @@ const ITEM = "'- 프로젝트 · 주제' 아래에 들여쓴 하위 항목 '  - 
 /** 한 일 형식. 월간이면 주차별로 먼저 나눈다. */
 function doneFormat(weeks) {
   if (!weeks) return `마크다운(줄바꿈은 \\\\n). 첫 줄은 이 기간의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 프로젝트·주제별 묶음. 형식: 묶음 줄 ${ITEM}`;
-  return `마크다운(줄바꿈은 \\\\n). 첫 줄은 이 달의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 주차별 묶음. 주차 줄은 아래 주차 이름을 그대로 '- 1주차 (10-05 ~ 10-11)'처럼 쓰고(활동 없는 주차는 생략), 그 아래 들여쓴 프로젝트·주제 묶음 ${ITEM.replace(/'- /g, "'  - ").replace(/'  - 한/, "'    - 한")}. 세션 기록의 '주차' 값으로 어느 주차에 넣을지 정하고, 여러 주차에 걸친 세션은 그 주에 한 일만 각 주차에 쓴다.\\n주차 이름: ${weeks.join(', ')}`;
+  return `마크다운(줄바꿈은 \\\\n). 월간 요약이므로 주차 문서보다 간략하게 쓴다. 첫 줄은 이 달의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 주차별 묶음. 주차 줄은 아래 주차 링크를 그대로 '- [[2026-11_1주차|1주차 (11-02 ~ 11-08)]]'처럼 쓰고(활동 없는 주차는 생략), 그 아래 '  - 프로젝트 · 그 주의 핵심 작업 한 문장'. 주차마다 프로젝트별 핵심만 남기고 세부 작업과 세션 위키링크는 쓰지 않는다(세부는 주차 문서에 있다). 세션 기록의 '주차' 값으로 어느 주차에 넣을지 정한다.\\n주차 링크: ${weeks.join(', ')}`;
 }
 
 export function buildRetroPrompt({ period, scope, stats, digests, weeks = null }) {
@@ -37,7 +37,7 @@ export function buildRetroPrompt({ period, scope, stats, digests, weeks = null }
 - 간략하게 쓴다. 한 항목에 여러 문장을 잇지 말고 핵심만 남긴다. 세부 수치·커밋·MR 번호·약어 풀이는 결론에 꼭 필요할 때만.
 - 수치(세션·질문 수, 요일, 시간대, 프로젝트별)는 별도 표에 있으므로 done에 다시 쓰지 않는다.
 - "확인되지 않은 항목", "검증 상태" 같은 단락은 쓰지 않는다.
-- 세션 기록에 없는 내용을 만들지 말 것. 세션 위키링크([[summary_xxxxxxxx]])는 기록에 있는 것만 그대로 쓴다.
+- 세션 기록에 없는 내용을 만들지 말 것. 위키링크([[...]])는 기록과 이 지시에 있는 것만 그대로 쓴다.
 - 작업 상태(완료 여부)는 판단하지 말 것.
 - 사실과 해석을 구분하고, 감정 표현·인사·서론·맺음말은 쓰지 않는다. 한글로 쓴다.
 
@@ -87,7 +87,7 @@ export async function generateRetro({ scope, projectDir, config, period, noLlm =
   const scopeLabel = scope === 'all' ? '전체' : path.basename(projectDir);
   const stats = computeStats(selected, period, now);
   const slices = period.kind === 'month' ? weekSlices(period, now) : null;
-  const items = { ...collectItems(selected, config.types, slices), weeks: slices ? slices.map(w => w.label) : [] };
+  const items = { ...collectItems(selected, config.types, slices), weeks: slices ? slices.map(w => w.link) : [] };
 
   let text = { llm: 'skipped' };
   if (!noLlm) {
@@ -105,12 +105,14 @@ export async function generateRetro({ scope, projectDir, config, period, noLlm =
     file = path.join(dir, `${period.key}.md`);
     fs.writeFileSync(file, renderCustomDoc(period, scopeLabel, section, now));
   } else {
-    file = path.join(dir, `${period.month}.md`);
+    const monthDir = path.join(dir, period.month);
+    fs.mkdirSync(monthDir, { recursive: true });
+    file = path.join(monthDir, period.kind === 'week' ? `${period.doc}.md` : 'INDEX.md');
     let old = null;
     try {
       old = fs.readFileSync(file, 'utf8');
     } catch { /* 새 파일 */ }
-    fs.writeFileSync(file, upsertMonthDoc(old, period, scopeLabel, section, now));
+    fs.writeFileSync(file, upsertDoc(old, period, scopeLabel, section, now));
   }
   return { empty: false, file, sessions: selected.length, llm: text.llm };
 }
