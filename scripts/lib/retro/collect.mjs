@@ -68,17 +68,19 @@ function top(counts, label) {
   return best === null ? null : label(best);
 }
 
-function trendOf(times, period) {
+/** 추이 행: 아직 오지 않은 날·주차(시작이 now 이후)는 뺀다. */
+function trendOf(times, period, now) {
   const days = Math.round((period.end - period.start) / 86_400_000);
   if (period.kind === 'week' || days <= 14) {
     const rows = [];
     for (let d = period.start; d < period.end; d = addDays(d, 1)) {
+      if (d > now) break;
       const next = addDays(d, 1);
       rows.push({ label: dayLabel(d), questions: times.filter(t => t >= d && t < next).length });
     }
     return { trend: rows, trendUnit: 'day' };
   }
-  const rows = weekSlices(period).map(w => ({ label: w.label, questions: times.filter(t => t >= w.start && t < w.end).length }));
+  const rows = weekSlices(period, now).map(w => ({ label: w.label, questions: times.filter(t => t >= w.start && t < w.end).length }));
   return { trend: rows, trendUnit: 'week' };
 }
 
@@ -93,7 +95,7 @@ export function sessionSlice({ state, times }, slices) {
 }
 
 /** 회고 수치(LLM 없이 계산). */
-export function computeStats(selected, period) {
+export function computeStats(selected, period, now = new Date()) {
   const times = selected.flatMap(e => e.times || []);
   const weekday = new Map(WEEKDAY.map((_, i) => [i, 0]));
   const hour = new Map(Array.from({ length: 24 }, (_, i) => [i, 0]));
@@ -111,7 +113,7 @@ export function computeStats(selected, period) {
     p.questions += e.times?.length || 0;
     projects.set(name, p);
   }
-  const { trend, trendUnit } = trendOf(times, period);
+  const { trend, trendUnit } = trendOf(times, period, now);
   const topDays = trendUnit === 'week'
     ? [...day.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3)
       .map(([k, n]) => ({ label: dayLabel(new Date(`${k}T00:00:00`)), questions: n }))

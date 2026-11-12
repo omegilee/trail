@@ -70,7 +70,7 @@ test('computeStats: 세션·질문 수, 요일·시간대, 프로젝트별, 주�
   const a = session('aaaaaaaa-1', { project: 'p1', times: ['2026-11-10 08:10', '2026-11-10 08:40', '2026-11-12 14:00'] });
   const b = session('bbbbbbbb-1', { project: 'p2', times: ['2026-11-10 08:20'] });
   const c = session('cccccccc-1', { project: 'p2', startedAt: '2026-11-09T10:00:00', lastActivity: '2026-11-10T10:00:00' });
-  const st = computeStats(selectSessions([a, b, c], NOV_W46), NOV_W46);
+  const st = computeStats(selectSessions([a, b, c], NOV_W46), NOV_W46, new Date('2027-01-01T00:00:00'));
   assert.equal(st.sessions, 3);
   assert.equal(st.questions, 4);
   assert.equal(st.missing, 1);
@@ -85,7 +85,7 @@ test('computeStats: 세션·질문 수, 요일·시간대, 프로젝트별, 주�
 test('computeStats: 월간은 주별 추이(달 경계로 자름) + 질문 많은 날 상위 3일', () => {
   const nov = resolvePeriod({ month: '2026-11' });
   const a = session('aaaaaaaa-1', { times: ['2026-11-01 09:00', '2026-11-10 09:00', '2026-11-10 10:00', '2026-11-30 09:00'] });
-  const st = computeStats(selectSessions([a], nov), nov);
+  const st = computeStats(selectSessions([a], nov), nov, new Date('2027-01-01T00:00:00'));
   assert.deepEqual(st.trend.map(t => t.label), ['10월 5주차 (11-01 ~ 11-01)', '1주차 (11-02 ~ 11-08)', '2주차 (11-09 ~ 11-15)', '3주차 (11-16 ~ 11-22)', '4주차 (11-23 ~ 11-29)', '12월 1주차 (11-30 ~ 11-30)']);
   assert.equal(st.trend[2].questions, 2);
   assert.equal(st.trendUnit, 'week');
@@ -119,4 +119,15 @@ test('월간: 세션은 기간 안 마지막 질문이 있는 주차에 묶이�
   const items = collectItems(picked, DEFAULT_TYPES, slices);
   assert.deepEqual(items.decisions.map(g => g.week), ['2주차 (11-09 ~ 11-15)', '12월 1주차 (11-30 ~ 11-30)']);
   assert.match(sessionDigest(picked[0], DEFAULT_TYPES, 10_000, slices), /주차 1주차·2주차\)/);
+});
+
+test('computeStats: 진행 중인 기간은 아직 오지 않은 날·주차를 추이에서 뺌', () => {
+  const nov = resolvePeriod({ month: '2026-11' });
+  const a = session('aaaaaaaa-1', { times: ['2026-11-10 09:00'] });
+  const now = new Date('2026-11-12T13:00:00');
+  const month = computeStats(selectSessions([a], nov), nov, now);
+  assert.deepEqual(month.trend.map(t => t.label), ['10월 5주차 (11-01 ~ 11-01)', '1주차 (11-02 ~ 11-08)', '2주차 (11-09 ~ 11-15)']);
+  const week = computeStats(selectSessions([a], NOV_W46), NOV_W46, now);
+  assert.deepEqual(week.trend.map(t => t.label), ['11-09(월)', '11-10(화)', '11-11(수)', '11-12(목)']);
+  assert.equal(weekSlices(nov, now).length, 3);
 });

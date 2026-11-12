@@ -57,12 +57,12 @@ export function weekLabel(year, week, inMonth) {
 }
 
 /**
- * 기간을 ISO 주 단위로 나눈 구간(기간 경계로 자름).
+ * 기간을 ISO 주 단위로 나눈 구간(기간 경계로 자름). now를 주면 아직 시작하지 않은 구간은 뺀다.
  * @returns {{key:string, start:Date, end:Date, label:string}[]}
  */
-export function weekSlices(period) {
+export function weekSlices(period, now = null) {
   const out = [];
-  for (let d = period.start; d < period.end;) {
+  for (let d = period.start; d < period.end && !(now && d > now);) {
     const w = isoWeek(d);
     const { end } = weekRange(w.year, w.week);
     const stop = end < period.end ? end : period.end;

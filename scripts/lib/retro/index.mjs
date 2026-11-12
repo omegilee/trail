@@ -85,8 +85,8 @@ export async function generateRetro({ scope, projectDir, config, period, noLlm =
     .sort((a, b) => (a.state.lastActivity || '').localeCompare(b.state.lastActivity || ''));
   if (!selected.length) return { empty: true };
   const scopeLabel = scope === 'all' ? '전체' : path.basename(projectDir);
-  const stats = computeStats(selected, period);
-  const slices = period.kind === 'month' ? weekSlices(period) : null;
+  const stats = computeStats(selected, period, now);
+  const slices = period.kind === 'month' ? weekSlices(period, now) : null;
   const items = { ...collectItems(selected, config.types, slices), weeks: slices ? slices.map(w => w.label) : [] };
 
   let text = { llm: 'skipped' };
