@@ -22,17 +22,25 @@ function statsMd(st) {
     const pct = q => (st.questions ? `${Math.round((q / st.questions) * 100)}%` : '-');
     out.push(`#### 프로젝트별\n\n${table(['프로젝트', '세션', '질문', '비중'], st.byProject.map(p => [p.project, p.sessions, p.questions, pct(p.questions)]))}`);
   }
-  const byWeek = st.trend[0]?.label.startsWith('W');
-  out.push(`#### 추이\n\n${table([byWeek ? '주' : '날짜', '질문'], st.trend.map(t => [t.label, t.questions]))}`);
+  out.push(`#### 추이\n\n${table([st.trendUnit === 'week' ? '주차' : '날짜', '질문'], st.trend.map(t => [t.label, t.questions]))}`);
   if (st.topDays.length) out.push(`질문이 많았던 날: ${st.topDays.map(d => `${d.label} ${d.questions}개`).join(' · ')}`);
   return out.join('\n\n');
 }
 
-/** Obsidian 접힌 콜아웃. 세션 묶음 줄 아래 항목을 하위 줄로 둔다(항목이 많아도 문서가 길어 보이지 않게). */
-function folded(label, groups) {
+/**
+ * Obsidian 접힌 콜아웃. 세션 묶음 줄 아래 항목을 하위 줄로 두고, 묶음에 주차(week)가 있으면 주차별로 한 단계 더 묶는다.
+ * weekOrder: 주차 이름 순서(월간 회고).
+ */
+function folded(label, groups, weekOrder = []) {
   const count = groups.reduce((n, g) => n + g.lines.length, 0);
   if (!count) return `${label}: 기록된 항목이 없습니다.`;
-  const lines = groups.flatMap(g => [`- ${g.head}`, ...g.lines.map(l => `  - ${l}`)]);
+  const sessionLines = (g, indent) => [`${indent}- ${g.head}`, ...g.lines.map(l => `${indent}  - ${l}`)];
+  const lines = weekOrder.length
+    ? weekOrder.flatMap(w => {
+      const inWeek = groups.filter(g => g.week === w);
+      return inWeek.length ? [`- ${w}`, ...inWeek.flatMap(g => sessionLines(g, '  '))] : [];
+    })
+    : groups.flatMap(g => sessionLines(g, ''));
   return [`> [!note]- ${label} (${count}개)`, ...lines.map(l => `> ${l}`)].join('\n');
 }
 
@@ -48,7 +56,8 @@ export function renderSection(period, text, stats, items) {
   if (text.llm === 'ok' && text.headline) parts.push(`**${text.headline}**`);
   parts.push(`### 한 일\n\n${llmNote || text.done || '기록된 내용이 없습니다.'}`);
   parts.push(`### 수치\n\n${statsMd(stats)}`);
-  parts.push(`### 결정 사항 · 후속 작업\n\n${folded('결정 사항', items.decisions)}\n\n${folded('후속 작업', items.followUps)}`);
+  const weeks = items.weeks || [];
+  parts.push(`### 결정 사항 · 후속 작업\n\n${folded('결정 사항', items.decisions, weeks)}\n\n${folded('후속 작업', items.followUps, weeks)}`);
   parts.push(`### 방식 개선\n\n${llmNote || text.improve || '근거가 충분한 개선점이 없습니다.'}`);
   return `${parts.join('\n\n')}\n<!-- /trail:${period.kind} -->\n`;
 }

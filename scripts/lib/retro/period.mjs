@@ -49,6 +49,29 @@ export function weeksOfMonth(month) {
   return out;
 }
 
+/** 주차 이름: 그 주가 들어가는 달이 inMonth면 `N주차`, 아니면 `M월 N주차`. */
+export function weekLabel(year, week, inMonth) {
+  const home = weekMonth(year, week);
+  const n = weeksOfMonth(home).indexOf(weekKey({ year, week })) + 1;
+  return home === inMonth ? `${n}주차` : `${Number(home.slice(5))}월 ${n}주차`;
+}
+
+/**
+ * 기간을 ISO 주 단위로 나눈 구간(기간 경계로 자름).
+ * @returns {{key:string, start:Date, end:Date, label:string}[]}
+ */
+export function weekSlices(period) {
+  const out = [];
+  for (let d = period.start; d < period.end;) {
+    const w = isoWeek(d);
+    const { end } = weekRange(w.year, w.week);
+    const stop = end < period.end ? end : period.end;
+    out.push({ key: weekKey(w), start: d, end: stop, label: `${weekLabel(w.year, w.week, period.month)} (${md(d)} ~ ${md(addDays(stop, -1))})` });
+    d = stop;
+  }
+  return out;
+}
+
 function parseDate(v, flag) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v));
   const date = m && new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));

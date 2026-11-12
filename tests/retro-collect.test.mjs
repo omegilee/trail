@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { questionTimes, selectSessions, computeStats, collectItems, sessionDigest } from '../scripts/lib/retro/collect.mjs';
-import { resolvePeriod } from '../scripts/lib/retro/period.mjs';
+import { resolvePeriod, weekSlices } from '../scripts/lib/retro/period.mjs';
 import { newState } from '../scripts/lib/state.mjs';
 import { DEFAULT_TYPES } from '../scripts/lib/config.mjs';
 import { tmpDir, useDataDir, writeFile } from './helpers.mjs';
@@ -86,8 +86,9 @@ test('computeStats: 월간은 주별 추이(달 경계로 자름) + 질문 많�
   const nov = resolvePeriod({ month: '2026-11' });
   const a = session('aaaaaaaa-1', { times: ['2026-11-01 09:00', '2026-11-10 09:00', '2026-11-10 10:00', '2026-11-30 09:00'] });
   const st = computeStats(selectSessions([a], nov), nov);
-  assert.deepEqual(st.trend.map(t => t.label), ['W44 (11-01 ~ 11-01)', 'W45 (11-02 ~ 11-08)', 'W46 (11-09 ~ 11-15)', 'W47 (11-16 ~ 11-22)', 'W48 (11-23 ~ 11-29)', 'W49 (11-30 ~ 11-30)']);
+  assert.deepEqual(st.trend.map(t => t.label), ['10월 5주차 (11-01 ~ 11-01)', '1주차 (11-02 ~ 11-08)', '2주차 (11-09 ~ 11-15)', '3주차 (11-16 ~ 11-22)', '4주차 (11-23 ~ 11-29)', '12월 1주차 (11-30 ~ 11-30)']);
   assert.equal(st.trend[2].questions, 2);
+  assert.equal(st.trendUnit, 'week');
   assert.deepEqual(st.topDays[0], { label: '11-10(화)', questions: 2 });
   assert.equal(st.topDays.length, 3);
 });
@@ -107,4 +108,15 @@ test('sessionDigest: 위키링크·제목·프로젝트·요약·항목, 최대 
   assert.ok(text.includes('aaaaaaaa-1 요약'));
   assert.ok(text.includes('[high] aaaaaaaa-1 위반'));
   assert.ok(sessionDigest(entry, DEFAULT_TYPES, 50).length <= 51);
+});
+
+test('월간: 세션은 기간 안 마지막 질문이 있는 주차에 묶이고, 기록에 질문한 주차 이름이 붙음', () => {
+  const nov = resolvePeriod({ month: '2026-11' });
+  const slices = weekSlices(nov);
+  const a = session('aaaaaaaa-1', { times: ['2026-11-03 09:00', '2026-11-10 09:00'] });
+  const gone = session('bbbbbbbb-1', { startedAt: '2026-10-20T10:00:00', lastActivity: '2026-12-02T10:00:00' });
+  const picked = selectSessions([a, gone], nov);
+  const items = collectItems(picked, DEFAULT_TYPES, slices);
+  assert.deepEqual(items.decisions.map(g => g.week), ['2주차 (11-09 ~ 11-15)', '12월 1주차 (11-30 ~ 11-30)']);
+  assert.match(sessionDigest(picked[0], DEFAULT_TYPES, 10_000, slices), /주차 1주차·2주차\)/);
 });

@@ -5,6 +5,7 @@ import { loadConfig } from '../config.mjs';
 import { runClaude } from '../summary.mjs';
 import { selectSessions, computeStats, collectItems, sessionDigest } from './collect.mjs';
 import { renderSection, upsertMonthDoc, renderCustomDoc } from './doc.mjs';
+import { weekSlices } from './period.mjs';
 
 const MAX = 55_000;
 
@@ -15,12 +16,20 @@ function statsText(st) {
   return lines.join('\n');
 }
 
-export function buildRetroPrompt({ period, scope, stats, digests }) {
+const ITEM = "'- 프로젝트 · 주제' 아래에 들여쓴 하위 항목 '  - 한 가지 작업 한 문장 [[summary_xxxxxxxx]]'. 하위 항목이 하나뿐이면 '- 프로젝트 · 주제: 한 문장 [[summary_xxxxxxxx]]' 한 줄로";
+
+/** 한 일 형식. 월간이면 주차별로 먼저 나눈다. */
+function doneFormat(weeks) {
+  if (!weeks) return `마크다운(줄바꿈은 \\\\n). 첫 줄은 이 기간의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 프로젝트·주제별 묶음. 형식: 묶음 줄 ${ITEM}`;
+  return `마크다운(줄바꿈은 \\\\n). 첫 줄은 이 달의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 주차별 묶음. 주차 줄은 아래 주차 이름을 그대로 '- 1주차 (10-05 ~ 10-11)'처럼 쓰고(활동 없는 주차는 생략), 그 아래 들여쓴 프로젝트·주제 묶음 ${ITEM.replace(/'- /g, "'  - ").replace(/'  - 한/, "'    - 한")}. 세션 기록의 '주차' 값으로 어느 주차에 넣을지 정하고, 여러 주차에 걸친 세션은 그 주에 한 일만 각 주차에 쓴다.\\n주차 이름: ${weeks.join(', ')}`;
+}
+
+export function buildRetroPrompt({ period, scope, stats, digests, weeks = null }) {
   return `다음은 Claude Code 세션 기록 요약 모음이다(범위: ${scope}, 기간: ${period.title}). 이 기간의 회고를 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
 
 형식:
 {"headline": "기간 전체를 짧은 한 문장으로(예: 숫자를 파고, 구조를 읽고, 코드를 뜯었다.)",
- "done": "마크다운(줄바꿈은 \\n). 첫 줄은 이 기간의 가장 큰 흐름 한 가지를 한 문장으로, 이어서 프로젝트·주제별 묶음. 형식: 묶음 줄 '- 프로젝트 · 주제' 아래에 들여쓴 하위 항목 '  - 한 가지 작업 한 문장 [[summary_xxxxxxxx]]'. 하위 항목이 하나뿐이면 '- 프로젝트 · 주제: 한 문장 [[summary_xxxxxxxx]]' 한 줄로",
+ "done": "${doneFormat(weeks)}",
  "improve": "마크다운. 여러 세션에 걸쳐 반복된 룰 위반·실수·작업 방식 문제와 다음에 바꿀 점. 형식: 묶음 줄 '- 문제 주제' 아래에 들여쓴 하위 항목 '  - 문제: 한 문장 [[summary_xxxxxxxx]]'(사례마다 한 줄)과 '  - 바꿀 점: 한 문장'. 근거가 약하면 빈 문자열"}
 
 규칙:
@@ -77,13 +86,14 @@ export async function generateRetro({ scope, projectDir, config, period, noLlm =
   if (!selected.length) return { empty: true };
   const scopeLabel = scope === 'all' ? '전체' : path.basename(projectDir);
   const stats = computeStats(selected, period);
-  const items = collectItems(selected, config.types);
+  const slices = period.kind === 'month' ? weekSlices(period) : null;
+  const items = { ...collectItems(selected, config.types, slices), weeks: slices ? slices.map(w => w.label) : [] };
 
   let text = { llm: 'skipped' };
   if (!noLlm) {
     const cap = Math.max(500, Math.floor(MAX / selected.length));
-    const digests = selected.map(e => sessionDigest(e, config.types, cap));
-    const parsed = parseRetroOutput(await runClaude(buildRetroPrompt({ period, scope: scopeLabel, stats, digests }), config.retro.model));
+    const digests = selected.map(e => sessionDigest(e, config.types, cap, slices));
+    const parsed = parseRetroOutput(await runClaude(buildRetroPrompt({ period, scope: scopeLabel, stats, digests, weeks: items.weeks.length ? items.weeks : null }), config.retro.model));
     text = parsed ? { llm: 'ok', ...parsed } : { llm: 'failed' };
   }
 

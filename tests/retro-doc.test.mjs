@@ -68,3 +68,16 @@ test('renderCustomDoc: 직접 지정한 기간은 단독 문서', () => {
   assert.equal(data.기간, '2026-10-01 ~ 2026-10-15');
   assert.ok(body.includes('<!-- trail:custom 기간_2026-10-01_2026-10-15 -->'));
 });
+
+test('renderSection: 월간이면 결정·후속 작업을 주차 → 세션 → 항목으로 묶고 추이 머리는 주차', () => {
+  const items = {
+    decisions: [
+      { head: 'p1 · 로그인 [[summary_aaaaaaaa]]', lines: ['A안'], week: '2주차 (11-09 ~ 11-15)' },
+      { head: 'p2 · 배포 [[summary_bbbbbbbb]]', lines: ['B안'], week: '1주차 (11-02 ~ 11-08)' },
+    ],
+    followUps: [], weeks: ['1주차 (11-02 ~ 11-08)', '2주차 (11-09 ~ 11-15)'],
+  };
+  const md = renderSection(NOV, OK, { ...STATS, trendUnit: 'week', trend: [{ label: '1주차 (11-02 ~ 11-08)', questions: 1 }] }, items);
+  assert.ok(md.includes('> - 1주차 (11-02 ~ 11-08)\n>   - p2 · 배포 [[summary_bbbbbbbb]]\n>     - B안\n> - 2주차 (11-09 ~ 11-15)\n>   - p1 · 로그인'));
+  assert.ok(md.includes('| 주차 | 질문 |'));
+});

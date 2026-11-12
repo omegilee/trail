@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isoWeek, weekRange, weekMonth, weeksOfMonth, monthRange, resolvePeriod, ymd } from '../scripts/lib/retro/period.mjs';
+import { isoWeek, weekRange, weekMonth, weeksOfMonth, monthRange, resolvePeriod, weekSlices, ymd } from '../scripts/lib/retro/period.mjs';
 
 const d = s => new Date(`${s}T12:00:00`); // 로컬 시간
 
@@ -68,4 +68,14 @@ test('resolvePeriod: 잘못된 값은 오류', () => {
   assert.throws(() => resolvePeriod({ month: '2026-13' }, d('2026-11-12')), /--month/);
   assert.throws(() => resolvePeriod({ last: '30' }, d('2026-11-12')), /--last/);
   assert.throws(() => resolvePeriod({ from: '2026-10-15', to: '2026-10-01' }, d('2026-11-12')), /--from/);
+});
+
+test('weekSlices: 기간을 ISO 주로 나눠 자르고, 다른 달 파일의 주는 "M월 N주차"', () => {
+  const nov = weekSlices(resolvePeriod({ month: '2026-11' }));
+  assert.deepEqual(nov.map(s => s.label), [
+    '10월 5주차 (11-01 ~ 11-01)', '1주차 (11-02 ~ 11-08)', '2주차 (11-09 ~ 11-15)',
+    '3주차 (11-16 ~ 11-22)', '4주차 (11-23 ~ 11-29)', '12월 1주차 (11-30 ~ 11-30)',
+  ]);
+  assert.equal(nov[1].key, '2026-W45');
+  assert.equal(ymd(nov[0].end), '2026-11-02');
 });

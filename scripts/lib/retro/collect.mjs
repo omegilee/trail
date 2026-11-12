@@ -4,12 +4,11 @@ import { userQuestionText } from '../transcript.mjs';
 import { summaryPath } from '../store.mjs';
 import { parseDoc } from '../frontmatter.mjs';
 import { sectionLines } from '../summary.mjs';
-import { isoWeek, weekKey, weekRange, ymd } from './period.mjs';
+import { weekSlices, ymd } from './period.mjs';
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
 const pad = n => String(n).padStart(2, '0');
 const dayLabel = date => `${pad(date.getMonth() + 1)}-${pad(date.getDate())}(${WEEKDAY[date.getDay()]})`;
-const md = date => `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const addDays = (date, n) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + n);
 
 export const wikiLink = sessionId => `[[summary_${sessionId.slice(0, 8)}]]`;
@@ -77,17 +76,20 @@ function trendOf(times, period) {
       const next = addDays(d, 1);
       rows.push({ label: dayLabel(d), questions: times.filter(t => t >= d && t < next).length });
     }
-    return { trend: rows, byWeek: false };
+    return { trend: rows, trendUnit: 'day' };
   }
-  const rows = [];
-  for (let d = period.start; d < period.end;) {
-    const w = isoWeek(d);
-    const { end } = weekRange(w.year, w.week);
-    const stop = end < period.end ? end : period.end;
-    rows.push({ label: `W${weekKey(w).slice(-2)} (${md(d)} ~ ${md(addDays(stop, -1))})`, questions: times.filter(t => t >= d && t < stop).length });
-    d = stop;
-  }
-  return { trend: rows, byWeek: true };
+  const rows = weekSlices(period).map(w => ({ label: w.label, questions: times.filter(t => t >= w.start && t < w.end).length }));
+  return { trend: rows, trendUnit: 'week' };
+}
+
+/** 세션이 속할 주차 구간: 기간 안 마지막 질문(원본이 없으면 기간으로 자른 마지막활동)이 있는 주. */
+export function sessionSlice({ state, times }, slices) {
+  let t = times?.length ? new Date(Math.max(...times)) : new Date(state.lastActivity || state.startedAt);
+  const first = slices[0].start;
+  const last = slices.at(-1).end;
+  if (t < first) t = first;
+  if (t >= last) t = new Date(last - 1);
+  return slices.find(w => t >= w.start && t < w.end);
 }
 
 /** 회고 수치(LLM 없이 계산). */
@@ -109,8 +111,8 @@ export function computeStats(selected, period) {
     p.questions += e.times?.length || 0;
     projects.set(name, p);
   }
-  const { trend, byWeek } = trendOf(times, period);
-  const topDays = byWeek
+  const { trend, trendUnit } = trendOf(times, period);
+  const topDays = trendUnit === 'week'
     ? [...day.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3)
       .map(([k, n]) => ({ label: dayLabel(new Date(`${k}T00:00:00`)), questions: n }))
     : [];
@@ -122,6 +124,7 @@ export function computeStats(selected, period) {
     topHour: top(hour, h => `${pad(h)}시`),
     byProject: [...projects.values()].sort((a, b) => b.questions - a.questions || b.sessions - a.sessions || a.project.localeCompare(b.project)),
     trend,
+    trendUnit,
     topDays,
   };
 }
@@ -141,30 +144,42 @@ const SOURCE = / \(source: (?:llm|manual)\)$/;
 /**
  * 세션 요약 문서의 결정 사항·후속 작업 항목을 세션별 묶음으로 모은다.
  * 묶음 줄은 `프로젝트 · 세션 제목 [[링크]]`, 하위 줄은 항목의 첫 필드(출처 표기 제외).
- * @returns {{decisions:{head:string, lines:string[]}[], followUps:{head:string, lines:string[]}[]}}
+ * slices(주차 구간)를 주면 각 묶음에 그 세션의 주차 이름(week)을 붙인다(월간 회고).
+ * @returns {{decisions:{head:string, lines:string[], week?:string}[], followUps:{head:string, lines:string[], week?:string}[]}}
  */
-export function collectItems(selected, types) {
+export function collectItems(selected, types, slices = null) {
   const decisions = [];
   const followUps = [];
-  for (const { state } of selected) {
+  for (const entry of selected) {
+    const { state } = entry;
     const body = summaryBody(state);
+    const week = slices ? { week: sessionSlice(entry, slices).label } : {};
     const head = `${projectName(state)} · ${sessionTitle(state)} ${wikiLink(state.sessionId)}`;
     // 항목은 `필드 · 필드 · …`로 기록된다. 회고에는 첫 필드(결정 내용·작업)만 남긴다(대안·이유·우선순위는 세션 문서에).
     const group = def => (def ? items(body, def.label).map(l => l.slice(2).replace(SOURCE, '').split(' · ')[0].trim()).filter(Boolean) : []);
     const d = group(types.decision);
     const f = group(types['follow-up']);
-    if (d.length) decisions.push({ head, lines: d });
-    if (f.length) followUps.push({ head, lines: f });
+    if (d.length) decisions.push({ head, lines: d, ...week });
+    if (f.length) followUps.push({ head, lines: f, ...week });
   }
   return { decisions, followUps };
 }
 
+/** 월간 회고: 세션이 질문한 주차 이름들(원본이 없으면 소속 주차 하나). */
+function weeksOf(entry, slices) {
+  if (!slices) return '';
+  const names = entry.times
+    ? slices.filter(w => entry.times.some(t => t >= w.start && t < w.end)).map(w => w.label.split(' (')[0])
+    : [sessionSlice(entry, slices).label.split(' (')[0]];
+  return `, 주차 ${names.join('·')}`;
+}
+
 /** LLM에 넣을 세션 하나의 기록(제목·프로젝트·요약·모든 섹션 항목). maxChars를 넘으면 자른다. */
-export function sessionDigest({ state, times }, types, maxChars) {
+export function sessionDigest({ state, times }, types, maxChars, slices = null) {
   const body = summaryBody(state);
   const last = (state.lastActivity || '').slice(0, 16).replace('T', ' ');
   const parts = [
-    `### ${wikiLink(state.sessionId)} ${sessionTitle(state)} (${projectName(state)}, 질문 ${times ? times.length : '?'}개, 마지막활동 ${last})`,
+    `### ${wikiLink(state.sessionId)} ${sessionTitle(state)} (${projectName(state)}, 질문 ${times ? times.length : '?'}개, 마지막활동 ${last}${weeksOf({ state, times }, slices)})`,
     sectionLines(body, '요약').join('\n').trim(),
   ];
   for (const def of Object.values(types)) {
