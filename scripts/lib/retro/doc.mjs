@@ -28,37 +28,47 @@ function statsMd(st) {
 }
 
 /**
- * Obsidian 접힌 콜아웃. 프로젝트 → 항목으로 묶고, 묶음에 주차(week)가 있으면 주차 → 프로젝트 → 항목으로 묶는다.
- * weekOrder: 주차 링크 순서(월간 회고).
+ * Obsidian 접힌 콜아웃(한 프로젝트의 항목). 월간이면 주차(weekOrder 순서) → 항목으로 묶는다.
  */
 function folded(label, groups, weekOrder = []) {
   const count = groups.reduce((n, g) => n + g.lines.length, 0);
   if (!count) return `${label}: 기록된 항목이 없습니다.`;
-  const projectLines = (g, indent) => [`${indent}- ${g.project}`, ...g.lines.map(l => `${indent}  - ${l}`)];
   const lines = weekOrder.length
     ? weekOrder.flatMap(w => {
-      const inWeek = groups.filter(g => g.week === w);
-      return inWeek.length ? [`- ${w}`, ...inWeek.flatMap(g => projectLines(g, '  '))] : [];
+      const inWeek = groups.filter(g => g.week === w).flatMap(g => g.lines);
+      return inWeek.length ? [`- ${w}`, ...inWeek.map(l => `  - ${l}`)] : [];
     })
-    : groups.flatMap(g => projectLines(g, ''));
+    : groups.flatMap(g => g.lines.map(l => `- ${l}`));
   return [`> [!note]- ${label} (${count}개)`, ...lines.map(l => `> ${l}`)].join('\n');
 }
 
 /**
- * 회고 섹션 하나(시작·끝 표시 포함).
- * @param {{kind:string,key:string,title:string}} period
- * @param {{llm:'ok'|'failed'|'skipped', headline?:string, done?:string, improve?:string}} text
+ * 회고 섹션 하나(시작·끝 표시 포함): 헤드라인 → 프로젝트별 회고 → 종합 회고.
+ * @param {{kind:string,key:string}} period
+ * @param {{llm:'ok'|'failed'|'skipped', headline?:string, done?:string, improve?:string,
+ *   projects?:Record<string,{done:string, improve:string}>}} text
  */
 export function renderSection(period, text, stats, items) {
-  const llmNote = LLM_TEXT[text.llm];
+  const note = LLM_TEXT[text.llm];
   const mark = text.llm === 'failed' ? ' llm=failed' : '';
-  const parts = [`<!-- trail:${period.kind} ${period.key}${mark} -->\n## ${period.title}`];
-  if (text.llm === 'ok' && text.headline) parts.push(`**${text.headline}**`);
-  parts.push(`### 한 일\n\n${llmNote || text.done || '기록된 내용이 없습니다.'}`);
-  parts.push(`### 수치\n\n${statsMd(stats)}`);
   const weeks = items.weeks || [];
-  parts.push(`### 결정 사항 · 후속 작업\n\n${folded('결정 사항', items.decisions, weeks)}\n\n${folded('후속 작업', items.followUps, weeks)}`);
-  parts.push(`### 방식 개선\n\n${llmNote || text.improve || '근거가 충분한 개선점이 없습니다.'}`);
+  const parts = [`<!-- trail:${period.kind} ${period.key}${mark} -->`];
+  if (text.llm === 'ok' && text.headline) parts.push(`**${text.headline}**`);
+
+  parts.push('## 프로젝트별 회고');
+  for (const { project } of stats.byProject) {
+    const t = text.projects?.[project] || {};
+    const mine = list => list.filter(g => g.project === project);
+    parts.push(`### ${project}`);
+    parts.push(`#### 한 일\n\n${note || t.done || '기록된 내용이 없습니다.'}`);
+    parts.push(`#### 결정 사항 · 후속 작업\n\n${folded('결정 사항', mine(items.decisions), weeks)}\n\n${folded('후속 작업', mine(items.followUps), weeks)}`);
+    if (!note && t.improve) parts.push(`#### 방식 개선\n\n${t.improve}`);
+  }
+
+  parts.push('## 종합 회고');
+  parts.push(`### 한 일\n\n${note || text.done || '기록된 내용이 없습니다.'}`);
+  parts.push(`### 수치\n\n${statsMd(stats)}`);
+  parts.push(`### 방식 개선\n\n${note || text.improve || '근거가 충분한 개선점이 없습니다.'}`);
   return `${parts.join('\n\n')}\n<!-- /trail:${period.kind} -->\n`;
 }
 
