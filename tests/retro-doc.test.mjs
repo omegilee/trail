@@ -13,7 +13,7 @@ const STATS = {
   byProject: [{ project: 'p1', sessions: 1, questions: 3 }, { project: 'p2', sessions: 2, questions: 1 }],
   trend: [{ label: '11-09(월)', questions: 0 }, { label: '11-10(화)', questions: 4 }], topDays: [],
 };
-const ITEMS = { decisions: [{ head: 'p1 · 로그인 [[summary_aaaaaaaa]]', lines: ['A안', 'B안 보류'] }], followUps: [] };
+const ITEMS = { decisions: [{ project: 'p1', lines: ['A안 [[summary_aaaaaaaa]]', 'B안 보류 [[summary_aaaaaaaa]]'] }], followUps: [] };
 const OK = { llm: 'ok', headline: '숫자를 파고 코드를 뜯었다', done: '- 한 일', improve: '- 개선' };
 
 test('renderSection: 표시·제목·헤드라인·수치 표·모음·방식 개선', () => {
@@ -25,7 +25,7 @@ test('renderSection: 표시·제목·헤드라인·수치 표·모음·방식 �
   assert.ok(md.includes('| p1 | 1 | 3 | 75% |'));
   assert.ok(md.includes('| 11-10(화) | 4 |'));
   assert.ok(md.includes('원본 대화 기록이 없는 세션 1개'));
-  assert.ok(md.includes('> [!note]- 결정 사항 (2개)\n> - p1 · 로그인 [[summary_aaaaaaaa]]\n>   - A안\n>   - B안 보류'));
+  assert.ok(md.includes('> [!note]- 결정 사항 (2개)\n> - p1\n>   - A안 [[summary_aaaaaaaa]]\n>   - B안 보류 [[summary_aaaaaaaa]]'));
   assert.ok(md.includes('후속 작업: 기록된 항목이 없습니다.'));
   assert.ok(md.includes('### 방식 개선\n\n- 개선'));
 });
@@ -64,15 +64,15 @@ test('renderCustomDoc: 직접 지정한 기간은 단독 문서', () => {
   assert.ok(body.includes('<!-- trail:custom 기간_2026-10-01_2026-10-15 -->'));
 });
 
-test('renderSection: 월간이면 결정·후속 작업을 주차 → 세션 → 항목으로 묶고 추이 머리는 주차', () => {
+test('renderSection: 월간이면 결정·후속 작업을 주차 → 프로젝트 → 항목으로 묶고 추이 머리는 주차', () => {
   const items = {
     decisions: [
-      { head: 'p1 · 로그인 [[summary_aaaaaaaa]]', lines: ['A안'], week: '[[2026-11_2주차|2주차 (11-09 ~ 11-15)]]' },
-      { head: 'p2 · 배포 [[summary_bbbbbbbb]]', lines: ['B안'], week: '[[2026-11_1주차|1주차 (11-02 ~ 11-08)]]' },
+      { project: 'p1', lines: ['A안 [[summary_aaaaaaaa]]'], week: '[[2026-11_2주차|2주차 (11-09 ~ 11-15)]]' },
+      { project: 'p2', lines: ['B안 [[summary_bbbbbbbb]]'], week: '[[2026-11_1주차|1주차 (11-02 ~ 11-08)]]' },
     ],
     followUps: [], weeks: ['[[2026-11_1주차|1주차 (11-02 ~ 11-08)]]', '[[2026-11_2주차|2주차 (11-09 ~ 11-15)]]'],
   };
   const md = renderSection(NOV, OK, { ...STATS, trendUnit: 'week', trend: [{ label: '1주차 (11-02 ~ 11-08)', questions: 1 }] }, items);
-  assert.ok(md.includes('> - [[2026-11_1주차|1주차 (11-02 ~ 11-08)]]\n>   - p2 · 배포 [[summary_bbbbbbbb]]\n>     - B안\n> - [[2026-11_2주차|2주차 (11-09 ~ 11-15)]]\n>   - p1 · 로그인'));
+  assert.ok(md.includes('> - [[2026-11_1주차|1주차 (11-02 ~ 11-08)]]\n>   - p2\n>     - B안 [[summary_bbbbbbbb]]\n> - [[2026-11_2주차|2주차 (11-09 ~ 11-15)]]\n>   - p1\n>     - A안'));
   assert.ok(md.includes('| 주차 | 질문 |'));
 });

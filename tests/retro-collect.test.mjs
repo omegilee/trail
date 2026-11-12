@@ -93,11 +93,11 @@ test('computeStats: 월간은 주별 추이(달 경계로 자름) + 질문 많�
   assert.equal(st.topDays.length, 3);
 });
 
-test('collectItems: 결정 사항·후속 작업을 세션(프로젝트 · 제목 링크) 묶음으로, 첫 필드만·출처 표기는 뺌', () => {
+test('collectItems: 결정 사항·후속 작업을 프로젝트 묶음으로, 항목 끝에 세션 링크, 첫 필드만·출처 표기는 뺌', () => {
   const a = session('aaaaaaaa-1', { times: ['2026-11-10 08:10'] });
   const items = collectItems(selectSessions([a], NOV_W46), DEFAULT_TYPES);
-  assert.deepEqual(items.decisions, [{ head: 'p1 · 제목 aaaa [[summary_aaaaaaaa]]', lines: ['aaaaaaaa-1 결정'] }]);
-  assert.deepEqual(items.followUps, [{ head: 'p1 · 제목 aaaa [[summary_aaaaaaaa]]', lines: ['aaaaaaaa-1 후속'] }]);
+  assert.deepEqual(items.decisions, [{ project: 'p1', lines: ['aaaaaaaa-1 결정 [[summary_aaaaaaaa]]'] }]);
+  assert.deepEqual(items.followUps, [{ project: 'p1', lines: ['aaaaaaaa-1 후속 [[summary_aaaaaaaa]]'] }]);
 });
 
 test('sessionDigest: 위키링크·제목·프로젝트·요약·항목, 최대 길이로 자름', () => {

@@ -28,19 +28,19 @@ function statsMd(st) {
 }
 
 /**
- * Obsidian 접힌 콜아웃. 세션 묶음 줄 아래 항목을 하위 줄로 두고, 묶음에 주차(week)가 있으면 주차별로 한 단계 더 묶는다.
- * weekOrder: 주차 이름 순서(월간 회고).
+ * Obsidian 접힌 콜아웃. 프로젝트 → 항목으로 묶고, 묶음에 주차(week)가 있으면 주차 → 프로젝트 → 항목으로 묶는다.
+ * weekOrder: 주차 링크 순서(월간 회고).
  */
 function folded(label, groups, weekOrder = []) {
   const count = groups.reduce((n, g) => n + g.lines.length, 0);
   if (!count) return `${label}: 기록된 항목이 없습니다.`;
-  const sessionLines = (g, indent) => [`${indent}- ${g.head}`, ...g.lines.map(l => `${indent}  - ${l}`)];
+  const projectLines = (g, indent) => [`${indent}- ${g.project}`, ...g.lines.map(l => `${indent}  - ${l}`)];
   const lines = weekOrder.length
     ? weekOrder.flatMap(w => {
       const inWeek = groups.filter(g => g.week === w);
-      return inWeek.length ? [`- ${w}`, ...inWeek.flatMap(g => sessionLines(g, '  '))] : [];
+      return inWeek.length ? [`- ${w}`, ...inWeek.flatMap(g => projectLines(g, '  '))] : [];
     })
-    : groups.flatMap(g => sessionLines(g, ''));
+    : groups.flatMap(g => projectLines(g, ''));
   return [`> [!note]- ${label} (${count}개)`, ...lines.map(l => `> ${l}`)].join('\n');
 }
 
