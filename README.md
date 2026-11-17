@@ -1,6 +1,10 @@
 # Trail
 
-Claude Code 세션의 대화 원문·요약·작업 상태를 Markdown으로 기록하는 플러그인입니다. 요약은 첫 응답 10초 뒤에 처음 만들어지고 그다음부터 대화가 있을 때 최대 10분마다 증분 갱신되며, 작업 상태(**계획·진행중·중단·완료**)는 시간 규칙과 명시적 지정으로 정해집니다.
+Claude Code 세션의 대화 원문·요약·작업 상태를 Markdown(Obsidian)으로 기록하고, 주간·월간 회고를 만드는 플러그인입니다.
+
+- 요약: 첫 응답 10초 뒤, 이후 최대 10분마다 증분 갱신
+- 작업 상태: 계획·진행중·중단·완료. 시간 규칙과 명시적 지정으로 정해짐
+- 회고: 요청할 때 한 일·수치·결정·후속 작업·방식 개선 정리
 
 ## 설치
 
@@ -47,4 +51,4 @@ claude --plugin-dir /path/to/trail
 npm test
 ```
 
-오류 로그: `~/.claude/plugins/data/<plugin-id>/trail.log`. 요약·회고가 실패하면 `claude` 실행 오류(예: 로그인 만료)나 형식에 맞지 않는 출력이 여기에 남습니다. 로그인이 만료됐으면 `claude auth login` 후 `trail sync --all`로 다시 요약합니다.
+오류 로그: `~/.claude/plugins/data/<plugin-id>/trail.log` (요약·회고 실패 이유 포함)
