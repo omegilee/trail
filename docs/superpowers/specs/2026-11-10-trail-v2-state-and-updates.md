@@ -81,7 +81,7 @@ trail status <계획|진행중|중단|완료|planned|in-progress|dropped|done|au
 
 ### 5-3. 실패
 
-- LLM 호출이 실패하면 기존 본문을 그대로 두고 `요약: 실패`를 남긴다. 다음 Q&A의 갱신에서 다시 시도한다(실패한 구간의 Q&A도 포함).
+- LLM 호출이 실패하면 기존 본문을 그대로 두고 `요약: 실패`를 남긴다. 다음 Q&A의 갱신에서 다시 시도한다(실패한 구간의 Q&A도 포함). 실패 이유(claude 실행 오류의 종료 코드·출력, 형식에 맞지 않는 출력)는 `trail.log`에 남긴다(2026-11-17 추가). claude CLI 로그인이 만료되면 모든 요약이 실패하므로 `claude auth login` 후 `trail sync --all`로 다시 요약한다.
 
 ## 6. 속성 (요약 문서 frontmatter)
 
