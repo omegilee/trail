@@ -44,4 +44,4 @@ claude --plugin-dir /path/to/trail
 npm test
 ```
 
-오류 로그: `~/.claude/plugins/data/<plugin-id>/trail.log`
+오류 로그: `~/.claude/plugins/data/<plugin-id>/trail.log`. 요약·회고가 실패하면 `claude` 실행 오류(예: 로그인 만료)나 형식에 맞지 않는 출력이 여기에 남습니다. 로그인이 만료됐으면 `claude auth login` 후 `trail sync --all`로 다시 요약합니다.

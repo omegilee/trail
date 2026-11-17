@@ -10,6 +10,7 @@ import { loadConfig, DEFAULT_TYPES } from '../scripts/lib/config.mjs';
 import { appendEntry } from '../scripts/lib/entries.mjs';
 import { parseDoc } from '../scripts/lib/frontmatter.mjs';
 import { tmpDir, useDataDir, writeFile } from './helpers.mjs';
+import { dataDir } from '../scripts/lib/paths.mjs';
 
 const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/bin');
 process.env.PATH = `${bin}:${process.env.PATH}`;
@@ -21,6 +22,7 @@ beforeEach(() => {
   delete process.env.FAKE_CLAUDE_OUT;
   delete process.env.FAKE_CLAUDE_LOG;
   delete process.env.FAKE_CLAUDE_STDIN;
+  delete process.env.FAKE_CLAUDE_EXIT;
 });
 
 function setup(yaml) {
@@ -202,4 +204,26 @@ test('프롬프트에 작성 지침(결론 먼저·사실/해석 구분·표·�
     assert.ok(p.includes('대화에 없는 링크는 만들지 않는다'));
     assert.ok(p.includes('줄바꿈은 \\n'));
   }
+});
+
+const trailLog = () => fs.readFileSync(path.join(dataDir(), 'trail.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+
+test('claude 실행 실패 → summary failed, 실패 이유(출력 포함)를 trail.log에 기록', async () => {
+  setup();
+  process.env.FAKE_CLAUDE_OUT = 'Failed to authenticate: login expired';
+  process.env.FAKE_CLAUDE_EXIT = '1';
+  assert.equal(await summarizeSession('a1b2c3d4-0000'), false);
+  assert.equal(loadState('a1b2c3d4-0000').summary, 'failed');
+  const [e] = trailLog();
+  assert.equal(e.where, 'claude');
+  assert.match(e.error, /claude -p --model claude-haiku-5-5 실패: 종료 코드 1\nFailed to authenticate: login expired/);
+});
+
+test('형식에 맞지 않는 출력 → 출력 앞부분을 trail.log에 기록', async () => {
+  setup();
+  process.env.FAKE_CLAUDE_OUT = 'sorry';
+  await summarizeSession('a1b2c3d4-0000');
+  const [e] = trailLog();
+  assert.equal(e.where, 'summary');
+  assert.match(e.error, /세션 a1b2c3d4-0000 요약 출력이 형식에 맞지 않음: sorry/);
 });

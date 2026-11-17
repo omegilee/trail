@@ -8,6 +8,7 @@ import { parseDoc, stringifyDoc } from './frontmatter.mjs';
 import { formatEntry, validateRuleId, DEFAULT_FIELDS } from './entries.mjs';
 import { writeIndex } from './index-md.mjs';
 import { nowLocal } from './paths.mjs';
+import { logError } from './hookio.mjs';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+){0,4}$/;
 const MAX = 60000;
@@ -133,7 +134,14 @@ export function runClaude(prompt, model) {
     const child = execFile('claude', ['-p', '--model', model, '--no-session-persistence', '--tools', ''], {
       cwd: os.tmpdir(), timeout: 180000, maxBuffer: 10 * 1024 * 1024,
       env: { ...process.env, TRAIL_INTERNAL: '1' },
-    }, (err, stdout) => resolve(err ? null : stdout));
+    }, (err, stdout, stderr) => {
+      if (!err) return resolve(stdout);
+      // 실패 이유(로그인 만료 등)는 claude가 stdout·stderr에 남기므로 함께 기록한다.
+      const why = err.killed ? `시간 초과(${err.signal || 'killed'})` : `종료 코드 ${err.code}`;
+      const out = `${stdout || ''}\n${stderr || ''}`.trim().slice(0, 500);
+      logError('claude', `claude -p --model ${model} 실패: ${why}${out ? `\n${out}` : ''}`);
+      resolve(null);
+    });
     child.stdin.end(prompt);
   });
 }
@@ -234,7 +242,9 @@ export async function summarizeSession(sessionId, { full = false } = {}) {
       newTranscript: chunk,
       types: config.types,
     });
-  const parsed = parseSummaryOutput(await runClaude(prompt, config.summary.model));
+  const output = await runClaude(prompt, config.summary.model);
+  const parsed = parseSummaryOutput(output);
+  if (!parsed && output !== null) logError('summary', `세션 ${sessionId} 요약 출력이 형식에 맞지 않음: ${String(output).trim().slice(0, 500)}`);
 
   return withLock(sessionId, async () => {
     let s = loadState(sessionId);

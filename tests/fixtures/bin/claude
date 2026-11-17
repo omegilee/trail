@@ -1,6 +1,8 @@
 #!/bin/sh
 # 가짜 claude: FAKE_CLAUDE_OUT을 출력. FAKE_CLAUDE_LOG가 있으면 인자와 TRAIL_INTERNAL을 기록,
-# FAKE_CLAUDE_STDIN이 있으면 받은 프롬프트를 덧붙여 기록(호출 사이 구분선 포함)
+# FAKE_CLAUDE_EXIT가 있으면 그 코드로 종료, FAKE_CLAUDE_STDIN이 있으면 받은 프롬프트를 덧붙여 기록(호출 사이 구분선 포함)
 if [ -n "$FAKE_CLAUDE_STDIN" ]; then { cat; printf '\n=====CALL=====\n'; } >> "$FAKE_CLAUDE_STDIN"; else cat > /dev/null; fi
 [ -n "$FAKE_CLAUDE_LOG" ] && echo "$* TRAIL_INTERNAL=$TRAIL_INTERNAL" >> "$FAKE_CLAUDE_LOG"
 printf '%s' "${FAKE_CLAUDE_OUT:-not json}"
+[ -n "$FAKE_CLAUDE_EXIT" ] && exit "$FAKE_CLAUDE_EXIT"
+exit 0
