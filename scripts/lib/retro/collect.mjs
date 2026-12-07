@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { userQuestionText } from '../transcript.mjs';
+import { userQuestionText, entryTime } from '../transcript.mjs';
 import { summaryPath } from '../store.mjs';
 import { parseDoc } from '../frontmatter.mjs';
 import { sectionLines } from '../summary.mjs';
@@ -15,7 +15,7 @@ export const wikiLink = sessionId => `[[summary_${sessionId.slice(0, 8)}]]`;
 export const sessionTitle = s => s.customTitle || s.aiTitle || s.title || '제목 없음';
 export const projectName = s => path.basename(s.projectDir || '');
 
-/** Claude Code 대화 기록에서 사용자 질문 시각. 원본이 없거나 읽을 수 없으면 null. */
+/** 대화 기록(Claude Code·Antigravity)에서 사용자 질문 시각. 원본이 없거나 읽을 수 없으면 null. */
 export function questionTimes(file) {
   let text;
   try {
@@ -32,8 +32,8 @@ export function questionTimes(file) {
     } catch {
       continue;
     }
-    if (!o.timestamp || !userQuestionText(o)) continue;
-    const t = new Date(o.timestamp);
+    if (!entryTime(o) || !userQuestionText(o)) continue;
+    const t = new Date(entryTime(o));
     if (!Number.isNaN(t.getTime())) out.push(t);
   }
   return out;

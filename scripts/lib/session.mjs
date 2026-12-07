@@ -45,6 +45,7 @@ export function openSession(input, { create = true } = {}) {
   const projectDir = projectDirFor(projectRoot, config);
   const state = newState({
     sessionId: input.session_id, projectRoot, projectDir, startedAt: nowLocal(), transcriptPath: input.transcript_path,
+    agent: input.agent === 'antigravity' ? 'antigravity' : 'claude',
   });
   return { state, config, created: true };
 }

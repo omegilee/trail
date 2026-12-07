@@ -1,0 +1,13 @@
+{
+  "trail": {
+    "SessionStart": [
+      { "type": "command", "command": "/bin/sh ./scripts/agy-hook.sh hook-session-start.mjs SessionStart", "timeout": 10 }
+    ],
+    "PreInvocation": [
+      { "type": "command", "command": "/bin/sh ./scripts/agy-hook.sh hook-prompt.mjs PreInvocation", "timeout": 10 }
+    ],
+    "Stop": [
+      { "type": "command", "command": "/bin/sh ./scripts/agy-hook.sh hook-stop.mjs Stop", "timeout": 10 }
+    ]
+  }
+}

@@ -10,7 +10,7 @@ import { summaryPath } from './lib/store.mjs';
 import { formatEntry, validateRuleId, appendEntry } from './lib/entries.mjs';
 import { summarizeSession, hasPending } from './lib/summary.mjs';
 import { runExclusive } from './lib/schedule.mjs';
-import { listTranscripts, importTranscript } from './lib/importer.mjs';
+import { listTranscripts, importTranscript, isAntigravityTranscript, sessionIdFromTranscript } from './lib/importer.mjs';
 import { STATUS_LABEL } from './lib/index-md.mjs';
 import { nowLocal } from './lib/paths.mjs';
 import { resolvePeriod } from './lib/retro/period.mjs';
@@ -126,7 +126,8 @@ async function cmdSummarize({ opt }, ctx) {
 /** 프로젝트에서 요약이 밀린 세션을 차례로 증분 요약한다(Obsidian에서만 볼 때 최신으로 맞추기). */
 /**
  * 세션 목록 동기화: Claude Code가 남긴 대화 기록을 훑어 Trail에 없는 세션은 가져오고,
- * 덜 옮겨진 대화는 이어서 옮긴 뒤, 밀린 요약을 갱신한다.
+ * 덜 옮겨진 대화는 이어서 옮긴 뒤, 밀린 요약을 갱신한다. Antigravity 세션은 훅이 만든 것만 이어 옮긴다
+ * (Antigravity 대화 기록에는 작업 폴더가 없어 새로 가져올 수 없음).
  * --all: 모든 프로젝트, --no-summary: 요약(LLM 호출) 건너뜀.
  */
 async function cmdSync({ opt }, ctx) {
@@ -136,14 +137,17 @@ async function cmdSync({ opt }, ctx) {
   const touched = new Set();
   let created = 0;
   const failed = [];
-  for (const file of listTranscripts(all ? {} : { projectRoot: ctx.projectRoot })) {
+  const agyFiles = listStates()
+    .filter(x => (all || x.projectDir === ctx.projectDir) && isAntigravityTranscript(x.transcriptPath) && fs.existsSync(x.transcriptPath))
+    .map(x => x.transcriptPath);
+  for (const file of [...listTranscripts(all ? {} : { projectRoot: ctx.projectRoot }), ...agyFiles]) {
     try {
       const r = await importTranscript(file, { rootCache });
       if (!r) continue;
       touched.add(r.projectDir);
       if (r.created) created++;
     } catch (err) {
-      failed.push(`${path.basename(file, '.jsonl').slice(0, 8)}: ${err.code || err.message}`);
+      failed.push(`${sessionIdFromTranscript(file).slice(0, 8)}: ${err.code || err.message}`);
     }
   }
   for (const dir of touched) refreshIndex(dir);
@@ -187,7 +191,7 @@ async function syncOne(ref, opt, ctx) {
       notes.push(`대화를 가져오지 못했습니다: ${err.code || err.message}`);
     }
   } else {
-    notes.push('Claude Code 대화 기록이 없어 새 대화는 가져오지 않았습니다.');
+    notes.push('대화 기록(Claude Code·Antigravity)이 없어 새 대화는 가져오지 않았습니다.');
   }
   const s = loadState(id);
   if (!s?.folder) return fail(`옮길 대화가 없는 세션입니다: ${id.slice(0, 8)}${notes.length ? `\n${notes.join('\n')}` : ''}`);

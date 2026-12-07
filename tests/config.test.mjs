@@ -10,7 +10,7 @@ test('설정 파일이 없으면 기본값', () => {
   assert.equal(c.enabled, true);
   assert.equal(c.storage, path.join(os.homedir(), 'trail'));
   assert.equal(c.project, null);
-  assert.deepEqual(c.summary, { mode: 'auto', model: 'claude-haiku-5-5', intervalMinutes: 10 });
+  assert.deepEqual(c.summary, { mode: 'auto', model: 'claude-haiku-5-5', intervalMinutes: 10, engine: 'auto', antigravityModel: null });
   assert.deepEqual(c.timing, { idleDropDays: 3, idleDoneDays: 7 });
   assert.deepEqual(Object.keys(c.types), ['rule-violation', 'improvement', 'decision', 'follow-up']);
   assert.equal(c.types['rule-violation'].label, '룰 위반');
@@ -26,7 +26,7 @@ test('프로젝트 설정이 기본 타입에 병합되고 ~가 확장됨', () =
   assert.equal(c.project, 'app');
   assert.deepEqual(c.types.perf, { label: '성능', fields: ['target', 'metric'] });
   assert.equal(c.types.decision.label, '결정 사항');
-  assert.deepEqual(c.summary, { mode: 'manual', model: 'claude-haiku-5-5', intervalMinutes: 10 });
+  assert.deepEqual(c.summary, { mode: 'manual', model: 'claude-haiku-5-5', intervalMinutes: 10, engine: 'auto', antigravityModel: null });
   assert.equal(c.rules.id_pattern, '^S-');
 });
 

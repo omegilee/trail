@@ -18,7 +18,11 @@ Trail은 플러그인(전역)으로 동작하고, **규칙과 세부 타입의 �
 | `timing.idle_done_days` | `7` | 마지막 활동 후 이 일수가 지나면 완료. |
 | `types` | 기본 4개 | 섹션 타입 추가·라벨 변경. |
 | `rules` | 없음 | 룰 ID 검증 설정. |
-| `retro.model` | `summary.model` | 회고 모델. |
+| `summary.engine` | `auto` | 요약 CLI. `auto`: Claude Code 세션은 `claude`, Antigravity 세션은 `agy`(없으면 다른 쪽). `claude`·`antigravity`: 그것만. |
+| `summary.antigravity_model` | agy 기본 모델 | `agy`로 요약할 때 모델(`agy models`로 확인). `summary.model`은 `claude`용. |
+| `retro.model` | `summary.model` | 회고 모델(`claude`용). |
+| `retro.engine` | `summary.engine` | 회고 CLI. `auto`면 회고를 부른 쪽(Antigravity 스킬이면 `agy`)이 먼저. |
+| `retro.antigravity_model` | `summary.antigravity_model` | `agy`로 회고할 때 모델. |
 
 ### 전역 기본값
 
@@ -117,7 +121,7 @@ trail status <계획|진행중|중단|완료|auto> [사유] [--by <호출자>] [
 - 요약은 결론을 첫 줄에, 근거·해석·한계는 필요할 때만 짧게 씁니다. 수치는 표로, 출처 링크는 그대로 남깁니다.
 - 대화 중 섹션 타입(룰 위반·결정 사항 등)에 해당하는 내용은 그 섹션 항목이 됩니다. `/trail:note`로 남긴 항목은 보존됩니다.
 - 종료 신호가 없는 경우(데스크톱 등) 밀린 요약은 다음 세션 시작이나 다음 질문 때 처리합니다. Obsidian에서만 볼 때는 `trail sync`로 맞춥니다.
-- 실패하면 `요약: 실패`가 되고 이유는 `trail.log`에 남습니다. `claude` CLI 로그인 만료가 흔한 원인이며, `claude auth login` 후 `trail sync --all`로 다시 요약합니다.
+- 실패하면 `요약: 실패`가 되고 이유는 `trail.log`에 남습니다. CLI 로그인 만료가 흔한 원인이며, `claude auth login`(또는 `agy` 실행 후 로그인) 뒤 `trail sync --all`로 다시 요약합니다.
 
 ## 세션 목록 동기화
 
@@ -181,3 +185,31 @@ trail retro --no-llm               # 수치·모음만 (LLM 비용 없음)
 - 시작 일시가 앞이라 Obsidian에서 파일 이름순 정렬이 곧 날짜순입니다.
 - 세션 제목 우선순위: 앱에서 붙인 이름 > 자동 제목 > 요약 제목 > `제목 없음`. 제목이 바뀌면 폴더·문서 이름도 바뀝니다. 예전 이름 형식의 폴더는 `trail sync` 때 새 이름으로 옮겨집니다.
 - 파일 이름에 못 쓰는 문자(`/ \ : * ? " < > |`)는 공백으로 바꾸고 60자로 자릅니다.
+
+## Antigravity
+
+Antigravity(앱·CLI)에서도 같은 플러그인 폴더를 설치하면 기록됩니다. Claude Code 세션과 같은 저장소·같은 규칙(프로젝트 분류, 상태, 요약, 회고)을 씁니다.
+
+| 항목 | Claude Code | Antigravity |
+|---|---|---|
+| 매니페스트 | `.claude-plugin/plugin.json` | `.antigravity-plugin/plugin.json` |
+| 훅 | `hooks/hooks.json` | 루트 `hooks.json` (`SessionStart`·`PreInvocation`·`Stop`) |
+| 질문 제출 | `UserPromptSubmit` | 질문 뒤 첫 `PreInvocation`(`invocationNum` 0) |
+| 응답 완료 | `Stop` | `Stop` |
+| 종료 신호 | `SessionEnd` | 없음 — 밀린 요약은 예약·다음 세션 시작·`trail sync`로 처리 |
+| 대화 원본 | `~/.claude/projects/…/<ID>.jsonl` | `~/.gemini/antigravity[-cli]/brain/<대화 ID>/.system_generated/logs/transcript[_full].jsonl` (앱·CLI) |
+| 명령 | `/trail:status` 등 | `/trail-status` 등 (`antigravity/skills/`) |
+| 원문 머리글 | `### Claude · 시각` | `### Antigravity · 시각` |
+
+- 설치: `npm run pack:antigravity`로 설치 폴더를 만든 뒤 `agy plugin install <그 경로>`. 설치본은 `~/.gemini/config/plugins/trail`이고, 스킬은 여기의 `bin/trail`을 `node`로 부릅니다. 코드를 고친 뒤에는 `agy plugin uninstall trail` 후 다시 설치합니다.
+- 훅은 `scripts/agy-hook.sh`가 node를 찾아 실행합니다(PATH → `/opt/homebrew/bin`·`/usr/local/bin`·Volta·nvm → Antigravity에 동봉된 `agy-node`). 앱이 짧은 PATH로 훅을 띄워도 기록됩니다.
+- 작업 폴더는 훅 입력의 `cwd`(없으면 `workspacePaths` 첫 항목)로 정합니다. 워크스페이스 없는 대화는 Inbox에 모입니다.
+- 설정 파일은 Antigravity에서도 프로젝트의 `.claude/trail.yaml`을 읽습니다. 전역 설정(`claude plugin configure`)은 Antigravity 훅에는 전달되지 않으므로 프로젝트 설정이나 내장 기본값을 씁니다.
+- 요약·회고 CLI(`summary.engine: auto`): Antigravity 세션은 `agy -p --output-format json --sandbox`, Claude Code 세션은 `claude -p`로 만들고, 그 CLI가 없으면 다른 쪽으로 대신 만듭니다. 회고는 부른 쪽(Antigravity 스킬이면 `agy`)이 먼저입니다. 둘 다 없으면 `요약: 실패`가 되고 원문은 그대로 기록됩니다.
+- Antigravity만 쓸 때: Antigravity CLI를 설치하고(`curl -fsSL https://antigravity.google/cli/install.sh | bash`, `~/.local/bin/agy`) `agy`를 한 번 실행해 로그인합니다. 데스크톱 앱만으로는 `agy -p`를 쓸 수 없습니다.
+- `agy`로 요약할 때 모델은 `summary.antigravity_model`(없으면 agy 기본 모델)입니다. `summary.model`(`claude-haiku-5-5` 등)은 `claude`에만 쓰입니다.
+- `agy -p` 실행은 Trail 데이터 폴더의 빈 작업 폴더(`llm-workdir`)에서 돌고, 그 실행에서 발생한 훅은 기록하지 않습니다. 끝나면 Trail이 만든 그 대화만 `agy conversations clean`으로 지워 대화 목록에 남지 않습니다.
+- 모델 이름 예: `gemini-4-neon-low`·`gemini-4-neon-medium`(전체 목록은 `agy models`).
+- 기록 데이터(세션 상태)는 Claude Code 쪽 플러그인 데이터 폴더(`~/.claude/plugins/data/trail*` 중 세션이 가장 많은 곳)를 함께 씁니다.
+- `trail sync`: Antigravity 대화 기록에는 작업 폴더가 없어, 훅이 한 번이라도 기록한 세션만 늘어난 대화를 이어 옮깁니다. 플러그인을 설치하기 전의 Antigravity 대화는 가져오지 않습니다.
+- 명령에서 세션을 지정하지 않으면 그 프로젝트에서 가장 최근에 활동한 세션(대개 지금 대화)이 대상입니다. 다른 세션은 `--session`으로 지정합니다.

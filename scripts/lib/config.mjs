@@ -45,6 +45,7 @@ const positive = v => {
 };
 const nonEmpty = v => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const mode = v => (v === 'auto' || v === 'manual' ? v : undefined);
+const engine = v => (v === 'auto' || v === 'claude' || v === 'antigravity' ? v : undefined);
 
 /** 프로젝트 값 → 전역 값 → 기본값 순으로, 유효한 첫 값을 고른다. */
 function pick(check, projectValue, globalKey, fallback) {
@@ -54,9 +55,9 @@ function pick(check, projectValue, globalKey, fallback) {
 /**
  * 프로젝트 설정(.claude/trail.yaml)을 전역 설정·기본값과 병합한다.
  * @returns {{enabled:boolean, storage:string, project:string|null,
- *   summary:{mode:'auto'|'manual', model:string, intervalMinutes:number},
+ *   summary:{mode:'auto'|'manual', model:string, intervalMinutes:number, engine:'auto'|'claude'|'antigravity', antigravityModel:string|null},
  *   timing:{idleDropDays:number, idleDoneDays:number},
- *   retro:{model:string},
+ *   retro:{model:string, engine:'auto'|'claude'|'antigravity', antigravityModel:string|null},
  *   types:Record<string,{label:string, fields?:string[]}>,
  *   rules:{id_pattern?:string, index?:string}}}
  */
@@ -77,6 +78,8 @@ export function loadConfig(projectRoot) {
   const timing = raw.timing && typeof raw.timing === 'object' ? raw.timing : {};
   const retro = raw.retro && typeof raw.retro === 'object' ? raw.retro : {};
   const summaryModel = pick(nonEmpty, summary.model, 'SUMMARY_MODEL', DEFAULTS.model);
+  const summaryEngine = engine(summary.engine) ?? 'auto';
+  const summaryAgyModel = nonEmpty(summary.antigravity_model) ?? null;
   return {
     enabled: raw.enabled !== false,
     storage,
@@ -85,12 +88,18 @@ export function loadConfig(projectRoot) {
       mode: pick(mode, summary.mode, 'SUMMARY_MODE', DEFAULTS.mode),
       model: summaryModel,
       intervalMinutes: pick(positive, summary.interval_minutes, 'SUMMARY_INTERVAL_MINUTES', DEFAULTS.intervalMinutes),
+      engine: summaryEngine,
+      antigravityModel: summaryAgyModel,
     },
     timing: {
       idleDropDays: pick(positive, timing.idle_drop_days, 'IDLE_DROP_DAYS', DEFAULTS.idleDropDays),
       idleDoneDays: pick(positive, timing.idle_done_days, 'IDLE_DONE_DAYS', DEFAULTS.idleDoneDays),
     },
-    retro: { model: nonEmpty(retro.model) ?? summaryModel },
+    retro: {
+      model: nonEmpty(retro.model) ?? summaryModel,
+      engine: engine(retro.engine) ?? summaryEngine,
+      antigravityModel: nonEmpty(retro.antigravity_model) ?? summaryAgyModel,
+    },
     types,
     rules: raw.rules && typeof raw.rules === 'object' ? { ...raw.rules } : {},
   };

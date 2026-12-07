@@ -1,12 +1,13 @@
 {
   "name": "trail",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Claude Code 세션 대화·상태 기록 플러그인",
   "directories": {
     "doc": "docs"
   },
   "scripts": {
-    "test": "node --test 'tests/**/*.test.mjs'"
+    "test": "node --test 'tests/**/*.test.mjs'",
+    "pack:antigravity": "sh scripts/pack-antigravity.sh"
   },
   "author": "",
   "license": "ISC",

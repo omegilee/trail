@@ -1,7 +1,7 @@
 {
   "name": "trail",
-  "version": "0.3.0",
-  "description": "세션 대화·상태를 Markdown으로 기록·분류하고 주간·월간 회고를 만듦",
+  "version": "0.4.0",
+  "description": "세션 대화·상태를 Markdown으로 기록·분류하고 주간·월간 회고를 만듦 (Claude Code·Antigravity)",
   "userConfig": {
     "summary_model": {
       "type": "string",

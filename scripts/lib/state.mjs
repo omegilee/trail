@@ -11,7 +11,8 @@ import { dataDir } from './paths.mjs';
  *   transcriptPath:string, transcriptOffset:number,
  *   summary:'pending'|'done'|'failed'|'stale'|null, summaryAt:string|null, summarizedMdBytes:number,
  *   schedulerPid:number|null, scheduledAt:string|null,
- *   title:string|null, customTitle:string|null, aiTitle:string|null
+ *   title:string|null, customTitle:string|null, aiTitle:string|null,
+ *   agent?:'claude'|'antigravity'
  * }} State
  */
 
@@ -24,8 +25,9 @@ function stateFile(sessionId) {
 }
 
 /** @returns {State} */
-export function newState({ sessionId, projectRoot, projectDir, startedAt, transcriptPath }) {
+export function newState({ sessionId, projectRoot, projectDir, startedAt, transcriptPath, agent = 'claude' }) {
   return {
+    agent,
     sessionId, projectRoot, projectDir, folder: null,
     startedAt, lastActivity: startedAt,
     status: 'in-progress', statusSource: 'default', statusBy: null, statusReason: null, statusSetAt: startedAt,

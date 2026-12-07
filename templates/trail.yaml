@@ -16,6 +16,16 @@
 #   mode: auto
 #   model: claude-haiku-5-5
 #   interval_minutes: 10
+#   # 요약을 만드는 CLI: auto(Claude Code 세션은 claude, Antigravity 세션은 agy, 없으면 다른 쪽) | claude | antigravity
+#   engine: auto
+#   # agy로 요약할 때 모델(agy models로 확인). 비우면 agy 기본 모델
+#   antigravity_model: gemini-4-neon-low
+
+# 회고 모델·CLI (기본: summary 값. auto면 회고를 부른 쪽 CLI가 먼저)
+# retro:
+#   model: claude-sonnet-5-5
+#   engine: auto
+#   antigravity_model: gemini-4-neon-medium
 
 # 작업 상태 시간 규칙: 마지막 활동 후 무활동 일수
 # timing:

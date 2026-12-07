@@ -8,6 +8,9 @@ import { projectDirFor, persist } from './session.mjs';
 import { captureTranscript } from './capture.mjs';
 import { applyTimeRules } from './status.mjs';
 import { nowLocal } from './paths.mjs';
+import { isAgyStep, entryTime, userQuestionText, isAntigravityTranscript } from './transcript.mjs';
+
+export { isAntigravityTranscript };
 
 /** Claude Code가 대화 기록 폴더 이름을 만드는 규칙: 영숫자가 아닌 문자는 '-'. */
 export const encodeProjectPath = p => p.replace(/[^A-Za-z0-9]/g, '-');
@@ -41,7 +44,20 @@ export function listTranscripts({ projectRoot } = {}) {
   return files;
 }
 
-/** 대화 기록에서 작업 폴더(cwd), 첫 시각, 마지막 대화 시각을 읽는다. */
+/**
+ * 대화 기록 파일의 세션 ID. Claude Code는 `<ID>.jsonl`, Antigravity는 `brain/<ID>/.system_generated/logs/transcript.jsonl`.
+ */
+export function sessionIdFromTranscript(file) {
+  const parts = path.resolve(file).split(path.sep);
+  const i = parts.lastIndexOf('.system_generated');
+  if (i > 0 && /^transcript(_full)?\.jsonl$/.test(path.basename(file))) return parts[i - 1];
+  return path.basename(file, '.jsonl');
+}
+
+
+const isTurn = o => (isAgyStep(o) ? Boolean(userQuestionText(o)) || (o.type === 'PLANNER_RESPONSE' && o.source === 'MODEL') : o.type === 'user' || o.type === 'assistant');
+
+/** 대화 기록에서 작업 폴더(cwd, Claude Code만 있음), 첫 시각, 마지막 대화 시각을 읽는다. */
 function scan(file) {
   let cwd = null;
   let first = null;
@@ -55,8 +71,9 @@ function scan(file) {
       continue;
     }
     if (!cwd && typeof o.cwd === 'string') cwd = o.cwd;
-    if (!first && o.timestamp) first = o.timestamp;
-    if ((o.type === 'user' || o.type === 'assistant') && o.timestamp) last = o.timestamp;
+    const t = entryTime(o);
+    if (!first && t) first = t;
+    if (isTurn(o) && t && (!last || t > last)) last = t;
   }
   return { cwd, first, last };
 }
@@ -111,16 +128,22 @@ function relocate(s, wantDir) {
  * @returns {Promise<{id:string, projectDir:string, created:boolean}|null>}
  */
 export async function importTranscript(file, { now = new Date(), rootCache = new Map() } = {}) {
-  const id = path.basename(file, '.jsonl');
+  const id = sessionIdFromTranscript(file);
   let info;
   try {
     info = scan(file);
   } catch {
     return null;
   }
-  if (!info.cwd || !fs.existsSync(info.cwd)) return null;
-  if (!rootCache.has(info.cwd)) rootCache.set(info.cwd, findProjectRoot(info.cwd));
-  const projectRoot = rootCache.get(info.cwd);
+  let projectRoot;
+  if (info.cwd && fs.existsSync(info.cwd)) {
+    if (!rootCache.has(info.cwd)) rootCache.set(info.cwd, findProjectRoot(info.cwd));
+    projectRoot = rootCache.get(info.cwd);
+  } else {
+    // Antigravity 기록에는 작업 폴더가 없다. 훅이 이미 만든 세션이면 그 프로젝트로 이어 옮긴다.
+    projectRoot = loadState(id)?.projectRoot;
+    if (!projectRoot) return null;
+  }
   const config = loadConfig(projectRoot);
   if (!config.enabled) return null;
 
@@ -131,6 +154,7 @@ export async function importTranscript(file, { now = new Date(), rootCache = new
       s = newState({
         sessionId: id, projectRoot, projectDir: projectDirFor(projectRoot, config),
         startedAt: nowLocal(new Date(info.first || Date.now())), transcriptPath: file,
+        agent: isAntigravityTranscript(file) ? 'antigravity' : 'claude',
       });
     }
     if (!s.transcriptPath) s.transcriptPath = file;

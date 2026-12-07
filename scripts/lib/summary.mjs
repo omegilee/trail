@@ -1,6 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
-import { execFile } from 'node:child_process';
 import { loadConfig } from './config.mjs';
 import { loadState, saveState, withLock, listStates } from './state.mjs';
 import { summaryPath, transcriptFilePath, syncFolder, stateToFrontmatter, writeFrontmatter } from './store.mjs';
@@ -9,6 +7,7 @@ import { formatEntry, validateRuleId, DEFAULT_FIELDS } from './entries.mjs';
 import { writeIndex } from './index-md.mjs';
 import { nowLocal } from './paths.mjs';
 import { logError } from './hookio.mjs';
+import { runLLM, sessionAgent } from './llm.mjs';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+){0,4}$/;
 const MAX = 60000;
@@ -57,7 +56,7 @@ export const STYLE = `작성 지침 (summary와 entries 값 모두):
 
 /** 원문 전체로 처음부터 요약한다(/trail:summarize). */
 export function buildFullPrompt(transcriptMd, types) {
-  return `다음은 Claude Code 세션의 대화 기록이다. 세션을 요약해 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
+  return `다음은 코딩 에이전트(Claude Code·Antigravity) 세션의 대화 기록이다. 세션을 요약해 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
 
 ${FORMAT}
 
@@ -82,7 +81,7 @@ export function buildIncrementalPrompt({ previousSummary, existingItems, newTran
     const lines = existingItems[def.label] || [];
     return lines.length ? `### ${key} (${def.label})\n${lines.join('\n')}` : null;
   }).filter(Boolean).join('\n\n') || '(없음)';
-  return `다음은 Claude Code 세션 요약의 현재 상태와, 그 뒤에 새로 오간 대화다. 요약을 갱신해 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
+  return `다음은 코딩 에이전트(Claude Code·Antigravity) 세션 요약의 현재 상태와, 그 뒤에 새로 오간 대화다. 요약을 갱신해 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
 
 ${FORMAT}
 
@@ -128,22 +127,9 @@ export function parseSummaryOutput(text) {
   };
 }
 
+/** 예전 이름 호환: claude로 프롬프트 하나를 실행한다. */
 export function runClaude(prompt, model) {
-  return new Promise(resolve => {
-    // 도구 없이, 세션 기록을 남기지 않고 실행한다.
-    const child = execFile('claude', ['-p', '--model', model, '--no-session-persistence', '--tools', ''], {
-      cwd: os.tmpdir(), timeout: 180000, maxBuffer: 10 * 1024 * 1024,
-      env: { ...process.env, TRAIL_INTERNAL: '1' },
-    }, (err, stdout, stderr) => {
-      if (!err) return resolve(stdout);
-      // 실패 이유(로그인 만료 등)는 claude가 stdout·stderr에 남기므로 함께 기록한다.
-      const why = err.killed ? `시간 초과(${err.signal || 'killed'})` : `종료 코드 ${err.code}`;
-      const out = `${stdout || ''}\n${stderr || ''}`.trim().slice(0, 500);
-      logError('claude', `claude -p --model ${model} 실패: ${why}${out ? `\n${out}` : ''}`);
-      resolve(null);
-    });
-    child.stdin.end(prompt);
-  });
+  return runLLM(prompt, { engine: 'claude', model });
 }
 
 export function sectionLines(body, heading) {
@@ -242,7 +228,9 @@ export async function summarizeSession(sessionId, { full = false } = {}) {
       newTranscript: chunk,
       types: config.types,
     });
-  const output = await runClaude(prompt, config.summary.model);
+  const output = await runLLM(prompt, {
+    engine: config.summary.engine, agent: sessionAgent(first), model: config.summary.model, antigravityModel: config.summary.antigravityModel,
+  });
   const parsed = parseSummaryOutput(output);
   if (!parsed && output !== null) logError('summary', `세션 ${sessionId} 요약 출력이 형식에 맞지 않음: ${String(output).trim().slice(0, 500)}`);
 

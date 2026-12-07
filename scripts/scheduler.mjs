@@ -4,6 +4,9 @@ import { loadState, saveState, withLock } from './lib/state.mjs';
 import { ensureScheduled, runExclusive } from './lib/schedule.mjs';
 import { summarizeSession, hasPending } from './lib/summary.mjs';
 import { logError } from './lib/hookio.mjs';
+import { captureTranscript } from './lib/capture.mjs';
+import { persist } from './lib/session.mjs';
+import { loadConfig } from './lib/config.mjs';
 
 const sessionId = process.argv[2];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -13,12 +16,19 @@ try {
   await sleep(Math.max(0, due - Date.now()));
 
   // 잠금 안에서 다시 읽어, 자기가 아직 유효한 예약인지 확인(취소·교체됐으면 종료).
+  // 요약 직전에 원문을 한 번 더 옮긴다(Antigravity는 Stop 훅 뒤에 마지막 응답이 기록되는 경우가 있음).
   const mine = await withLock(sessionId, async () => {
-    const s = loadState(sessionId);
+    let s = loadState(sessionId);
     if (!s || s.schedulerPid !== process.pid) return false;
     s.schedulerPid = null;
     s.scheduledAt = null;
-    saveState(s);
+    try {
+      const config = loadConfig(s.projectRoot);
+      s = persist(captureTranscript(s, config), config);
+    } catch (err) {
+      logError('scheduler-capture', err);
+      saveState(s);
+    }
     return true;
   });
 

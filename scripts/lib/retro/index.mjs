@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { listStates } from '../state.mjs';
 import { loadConfig } from '../config.mjs';
-import { runClaude } from '../summary.mjs';
+import { runLLM, callerAgent } from '../llm.mjs';
 import { selectSessions, computeStats, collectItems, sessionDigest } from './collect.mjs';
 import { renderSection, upsertDoc, renderCustomDoc } from './doc.mjs';
 import { weekSlices } from './period.mjs';
@@ -28,7 +28,7 @@ function doneFormat(weeks) {
 }
 
 export function buildRetroPrompt({ period, scope, stats, digests, weeks = null }) {
-  return `다음은 Claude Code 세션 기록 요약 모음이다(범위: ${scope}, 기간: ${period.title}). 이 기간의 회고를 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
+  return `다음은 코딩 에이전트(Claude Code·Antigravity) 세션 기록 요약 모음이다(범위: ${scope}, 기간: ${period.title}). 이 기간의 회고를 JSON 하나만 출력하라. 설명·코드블록 없이 JSON만.
 
 형식:
 {"headline": "기간 전체를 짧은 한 문장으로(예: 숫자를 파고, 구조를 읽고, 코드를 뜯었다.)",
@@ -96,7 +96,9 @@ export async function generateRetro({ scope, projectDir, config, period, noLlm =
   if (!noLlm) {
     const cap = Math.max(500, Math.floor(MAX / selected.length));
     const digests = selected.map(e => sessionDigest(e, config.types, cap, slices));
-    const parsed = parseRetroOutput(await runClaude(buildRetroPrompt({ period, scope: scopeLabel, stats, digests, weeks: items.weeks.length ? items.weeks : null }), config.retro.model));
+    const parsed = parseRetroOutput(await runLLM(buildRetroPrompt({ period, scope: scopeLabel, stats, digests, weeks: items.weeks.length ? items.weeks : null }), {
+      engine: config.retro.engine, agent: callerAgent(), model: config.retro.model, antigravityModel: config.retro.antigravityModel,
+    }));
     text = parsed ? { llm: 'ok', ...parsed } : { llm: 'failed' };
   }
 
