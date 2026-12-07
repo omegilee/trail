@@ -4,7 +4,7 @@ Trail은 플러그인(전역)으로 동작하고, **규칙과 세부 타입의 �
 
 ## 설정 파일
 
-프로젝트의 `.claude/trail.yaml`. `/trail:init`으로 주석 달린 템플릿을 만들 수 있습니다.
+프로젝트의 `.claude/trail.yaml`. Claude Code와 Antigravity가 같은 파일을 함께 씁니다. `/trail:init`(Antigravity는 `/trail-init`)으로 주석 달린 공통 템플릿을 만들 수 있고, 어느 쪽에서 만들어도 내용이 같습니다.
 
 | 항목 | 기본값 | 설명 |
 |---|---|---|
@@ -19,7 +19,7 @@ Trail은 플러그인(전역)으로 동작하고, **규칙과 세부 타입의 �
 | `types` | 기본 4개 | 섹션 타입 추가·라벨 변경. |
 | `rules` | 없음 | 룰 ID 검증 설정. |
 | `summary.engine` | `auto` | 요약 CLI. `auto`: Claude Code 세션은 `claude`, Antigravity 세션은 `agy`(없으면 다른 쪽). `claude`·`antigravity`: 그것만. |
-| `summary.antigravity_model` | agy 기본 모델 | `agy`로 요약할 때 모델(`agy models`로 확인). `summary.model`은 `claude`용. |
+| `summary.antigravity_model` | `gemini-4-neon-low` | `agy`로 요약할 때 모델(`agy models`로 확인). `summary.model`은 `claude`용. |
 | `retro.model` | `summary.model` | 회고 모델(`claude`용). |
 | `retro.engine` | `summary.engine` | 회고 CLI. `auto`면 회고를 부른 쪽(Antigravity 스킬이면 `agy`)이 먼저. |
 | `retro.antigravity_model` | `summary.antigravity_model` | `agy`로 회고할 때 모델. |
@@ -207,7 +207,7 @@ Antigravity(앱·CLI)에서도 같은 플러그인 폴더를 설치하면 기록
 - 설정 파일은 Antigravity에서도 프로젝트의 `.claude/trail.yaml`을 읽습니다. 전역 설정(`claude plugin configure`)은 Antigravity 훅에는 전달되지 않으므로 프로젝트 설정이나 내장 기본값을 씁니다.
 - 요약·회고 CLI(`summary.engine: auto`): Antigravity 세션은 `agy -p --output-format json --sandbox`, Claude Code 세션은 `claude -p`로 만들고, 그 CLI가 없으면 다른 쪽으로 대신 만듭니다. 회고는 부른 쪽(Antigravity 스킬이면 `agy`)이 먼저입니다. 둘 다 없으면 `요약: 실패`가 되고 원문은 그대로 기록됩니다.
 - Antigravity만 쓸 때: Antigravity CLI를 설치하고(`curl -fsSL https://antigravity.google/cli/install.sh | bash`, `~/.local/bin/agy`) `agy`를 한 번 실행해 로그인합니다. 데스크톱 앱만으로는 `agy -p`를 쓸 수 없습니다.
-- `agy`로 요약할 때 모델은 `summary.antigravity_model`(없으면 agy 기본 모델)입니다. `summary.model`(`claude-haiku-5-5` 등)은 `claude`에만 쓰입니다.
+- `agy`로 요약할 때 모델은 `summary.antigravity_model`(기본 `gemini-4-neon-low`)입니다. 지정하지 않으면 agy 자체 기본값(Gemini 4 Neon High) 대신 이 값을 넘깁니다. `summary.model`(`claude-haiku-5-5` 등)은 `claude`에만 쓰입니다.
 - `agy -p` 실행은 Trail 데이터 폴더의 빈 작업 폴더(`llm-workdir`)에서 돌고, 그 실행에서 발생한 훅은 기록하지 않습니다. 끝나면 Trail이 만든 그 대화만 `agy conversations clean`으로 지워 대화 목록에 남지 않습니다.
 - 모델 이름 예: `gemini-4-neon-low`·`gemini-4-neon-medium`(전체 목록은 `agy models`).
 - 기록 데이터(세션 상태)는 Claude Code 쪽 플러그인 데이터 폴더(`~/.claude/plugins/data/trail*` 중 세션이 가장 많은 곳)를 함께 씁니다.

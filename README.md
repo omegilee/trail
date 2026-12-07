@@ -48,7 +48,7 @@ agy plugin install <출력된 경로>
 | `/trail:summarize` | 원문 전체로 요약 다시 만들기 |
 | `/trail:sync [--all \| --session <ID 앞부분\|폴더>] [--no-summary]` | Claude Code 대화 기록과 동기화: 빠진 세션 가져오기, 덜 옮겨진 대화 이어 옮기기, 밀린 요약 갱신. `--all`은 모든 프로젝트, `--session`은 세션 하나만 |
 | `/trail:retro [--all] [--week \| --month \| --last 30d \| --from … --to …] [--no-llm]` | 주간·월간 회고 만들기(기본: 현재 프로젝트, 지난달). 달마다 `retro/YYYY-MM/` 폴더에 주차 문서와 월간 요약 `INDEX.md` |
-| `/trail:init` | `.claude/trail.yaml` 템플릿 생성 |
+| `/trail:init` | `.claude/trail.yaml` 템플릿 생성 (Claude Code·Antigravity 공통 설정) |
 
 요약 모델·주기·무활동 일수 같은 전역 기본값은 `claude plugin configure trail`로 바꿉니다.
 

@@ -1,5 +1,6 @@
-# Trail 프로젝트 설정 — 모든 항목은 선택입니다. 주석을 풀어 쓰세요.
-# 자세한 설명: 플러그인의 GUIDE.md
+# Trail 프로젝트 설정 — Claude Code·Antigravity 공통. 모든 항목은 선택이며, 아래 값은 기본값입니다.
+# 바꿀 항목만 주석을 풀어 쓰세요. 자세한 설명: 플러그인의 GUIDE.md
+# 명령 이름: Claude Code는 /trail:<명령>, Antigravity는 /trail-<명령> (예: /trail:summarize, /trail-summarize)
 
 # 이 프로젝트에서 Trail을 끌 때
 # enabled: false
@@ -10,22 +11,22 @@
 # 저장소 안 프로젝트 폴더 이름 (기본: git 루트 폴더 이름)
 # project: my-app
 
-# 요약: auto면 대화가 있을 때 최대 interval_minutes분마다 자동 갱신, manual이면 /trail:summarize로만
-# (전역 기본값은 `claude plugin configure trail`로 바꿀 수 있고, 여기 값이 전역보다 우선)
+# 요약: auto면 대화가 있을 때 최대 interval_minutes분마다 자동 갱신, manual이면 요약 명령으로만
+# 요약 CLI(engine): auto면 Claude Code 세션은 claude, Antigravity 세션은 agy로 만들고 없으면 다른 쪽을 씀
+#   claude·antigravity로 지정하면 그 CLI만 씀
+# 모델은 CLI별로 따로 정함: model은 claude용, antigravity_model은 agy용(목록: agy models)
 # summary:
 #   mode: auto
-#   model: claude-haiku-5-5
 #   interval_minutes: 10
-#   # 요약을 만드는 CLI: auto(Claude Code 세션은 claude, Antigravity 세션은 agy, 없으면 다른 쪽) | claude | antigravity
 #   engine: auto
-#   # agy로 요약할 때 모델(agy models로 확인). 비우면 agy 기본 모델
+#   model: claude-haiku-5-5
 #   antigravity_model: gemini-4-neon-low
 
-# 회고 모델·CLI (기본: summary 값. auto면 회고를 부른 쪽 CLI가 먼저)
+# 회고: 비운 항목은 summary 값을 따름. engine이 auto면 회고를 부른 쪽 CLI가 먼저
 # retro:
-#   model: claude-sonnet-5-5
 #   engine: auto
-#   antigravity_model: gemini-4-neon-medium
+#   model: claude-haiku-5-5
+#   antigravity_model: gemini-4-neon-low
 
 # 작업 상태 시간 규칙: 마지막 활동 후 무활동 일수
 # timing:

@@ -97,7 +97,7 @@ test('config: summary.engine·antigravity_model, retro는 summary 값을 물려�
   const c = loadConfig(repo);
   assert.deepEqual([c.summary.engine, c.summary.antigravityModel, c.retro.engine, c.retro.antigravityModel], ['antigravity', 'm1', 'antigravity', 'm2']);
   const d = loadConfig(tmpDir());
-  assert.deepEqual([d.summary.engine, d.summary.antigravityModel, d.retro.engine], ['auto', null, 'auto']);
+  assert.deepEqual([d.summary.engine, d.summary.antigravityModel, d.retro.engine, d.retro.antigravityModel], ['auto', 'gemini-4-neon-low', 'auto', 'gemini-4-neon-low']);
   writeFile(path.join(repo, '.claude/trail.yaml'), 'summary:\n  engine: gpt\n');
   assert.equal(loadConfig(repo).summary.engine, 'auto', '모르는 값은 무시');
 });
